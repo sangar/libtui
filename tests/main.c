@@ -1,11 +1,15 @@
 // libtui's tests, one translation unit: the harness and helpers are here and
 // each test_*.c holds one step's cases. Every case builds its own UI.
 
+#include <signal.h>
+#include <stdatomic.h>
 #include <stdio.h>
 #include <string.h>
 
 #include "mc/core/arena.h"
 #include "mc/platform/platform.h"
+#include "mc/platform/pty.h"
+#include "mc/term/ansi.h"
 #include "mc/term/layout.h"
 #include "mc/term/progress.h"
 #include "tui/screen.h"
@@ -23,12 +27,14 @@
 #include "tui/list.h"
 #include "tui/log.h"
 #include "tui/theme.h"
+#include "tui/session.h"
 #include "tui/toast.h"
 #include "tui/tui.h"
 
 typedef struct {
     const char *name;
     Arena *arena;
+    const char *program; // this binary, which a test may run as a child
     unsigned checks;
     unsigned failures;
 } Test;
@@ -208,6 +214,7 @@ static Workspace workspace_build(Test *test, Fixture *f, Hits *hits)
 #include "test_screen.c"
 #include "test_widgets.c"
 #include "test_theme.c"
+#include "test_session.c"
 
 typedef struct {
     const char *name;
@@ -273,14 +280,22 @@ static const TestCase CASES[] = {
     { "every theme reads back from a theme file", test_themes_read_back },
     { "a theme file needs every colour", test_theme_file_needs_every_colour },
     { "a followed theme file is read again when it changes", test_theme_file_reloads_when_changed },
+    { "a session restores the terminal however it ends", test_session_restores_the_terminal },
+    { "a session gives back the caller's signal mask", test_session_gives_back_the_signal_mask },
+    { "a session leaves Ctrl-C and Ctrl-Z to the app first", test_session_leaves_ctrl_c_and_z_to_the_app },
+    { "a session ticks and wakes within its frame cap", test_session_ticks_and_wakes_within_its_frame_cap },
+    { "a session repaints after a resize and back", test_session_repaints_after_a_resize_and_back },
 };
 
-int main(void)
+int main(int argc, char **argv)
 {
+    if (argc >= 2 && strcmp(argv[1], "session") == 0) {
+        return session_child(argc == 3 ? argv[2] : "");
+    }
     unsigned checks = 0;
     unsigned failed = 0;
     for (size_t i = 0; i < countof(CASES); i++) {
-        Test test = { .name = CASES[i].name, .arena = arena_create(0) };
+        Test test = { .name = CASES[i].name, .arena = arena_create(0), .program = argv[0] };
         CASES[i].run(&test);
         arena_destroy(test.arena);
         checks += test.checks;

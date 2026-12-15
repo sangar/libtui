@@ -5,10 +5,9 @@
 //     layers                           run in the terminal
 //     layers --theme FILE              run in the theme file at FILE, read again when it changes
 //     layers --snapshot WxH [event…]   print the screen after the events
-//     layers --fail-after FRAMES       fail after writing FRAMES frames
+//     layers --fail-after FRAMES       fail after drawing FRAMES frames
 //
-// It uses libtui's public API and libmc only. The host loop owns the
-// terminal, so libtui could equally run inside another program's loop.
+// It uses libtui's public API and libmc only, and runs on a TuiSession.
 
 #include <assert.h>
 #include <stdio.h>
@@ -16,9 +15,6 @@
 #include <string.h>
 
 #include "mc/core/arena.h"
-#include "mc/platform/platform.h"
-#include "mc/platform/terminal.h"
-#include "mc/term/ansi.h"
 #include "mc/term/history.h"
 #include "mc/term/input.h"
 #include "mc/term/style.h"
@@ -35,16 +31,12 @@
 #include "tui/list.h"
 #include "tui/log.h"
 #include "tui/screen.h"
+#include "tui/session.h"
 #include "tui/theme.h"
 #include "tui/toast.h"
 #include "tui/tui.h"
 
-enum { SAMPLE_COUNT = 40, LABEL_BYTES = 40, MIN_WIDTH = 60, MIN_HEIGHT = 15, FRAME_MS = 16, THEME_CHECK_MS = 1000 };
-
-// The terminal modes the demo turns on: the alternate screen, a hidden
-// cursor and mouse reports. MODES_OFF turns them off again.
-static const char MODES_ON[] = ANSI_ALT_SCREEN_ON ANSI_CURSOR_HIDE ANSI_MOUSE_ON;
-static const char MODES_OFF[] = ANSI_MOUSE_OFF ANSI_CURSOR_SHOW ANSI_ALT_SCREEN_OFF;
+enum { SAMPLE_COUNT = 40, LABEL_BYTES = 40, MIN_WIDTH = 60, MIN_HEIGHT = 15, THEME_CHECK_MS = 1000 };
 
 static const char USAGE[] = "usage: layers [--theme FILE | --snapshot WxH [event...] | --fail-after FRAMES]\n"
                             "events: key:<k> with k one character or up, down, tab, backtab, enter, esc;\n"
@@ -96,9 +88,10 @@ typedef struct {
     LogBuffer *log;
     TuiLogPosition position;
     Element log_view;
+    TuiSession *session;
+    int frames;
+    int fail_after;
 } Demo;
-
-typedef enum { ACTION_NONE, ACTION_QUIT, ACTION_SUSPEND } Action;
 
 static int reading_of(int sample)
 {
@@ -297,21 +290,6 @@ static bool close_event(Element self, const Event *event, void *state)
     return false;
 }
 
-static Action handle_event(Demo *demo, const Event *event)
-{
-    if (event->key == KEY_CHAR && event->ctrl && event->codepoint == 'c') {
-        return ACTION_QUIT;
-    }
-    if (event->key == KEY_CHAR && event->ctrl && event->codepoint == 'z') {
-        return ACTION_SUSPEND;
-    }
-    if (is_char(event, 'q')) {
-        return ACTION_QUIT;
-    }
-    tui_dispatch(demo->ui, demo->scratch, event);
-    return ACTION_NONE;
-}
-
 // ---- the tree ----
 
 static Element attach(Element parent, ElementSpec spec)
@@ -402,8 +380,9 @@ static Demo *demo_create(Arena *arena, ColorDepth depth)
 
 // draw brings screen up to date: the tree, or below the minimum size only
 // the sizes needed and given.
-static void draw(Demo *demo, Screen *screen)
+static void draw(Screen *screen, void *context)
 {
+    Demo *demo = context;
     int width = screen_width(screen);
     int height = screen_height(screen);
     if (width >= MIN_WIDTH && height >= MIN_HEIGHT) {
@@ -482,19 +461,21 @@ static bool event_bytes(const char *argument, char *out, size_t size)
     return true;
 }
 
-static Action feed(Demo *demo, String bytes)
+// feed gives the tree each event in bytes, and returns false at a q, which
+// quits.
+static bool feed(Demo *demo, String bytes)
 {
     while (bytes.len > 0) {
         Event event;
         size_t used;
         input_decode(bytes, true, &event, &used);
         bytes = str_slice(bytes, used, bytes.len);
-        Action action = handle_event(demo, &event);
-        if (action == ACTION_QUIT) {
-            return action;
+        if (is_char(&event, 'q')) {
+            return false;
         }
+        tui_dispatch(demo->ui, demo->scratch, &event);
     }
-    return ACTION_NONE;
+    return true;
 }
 
 static void print_screen(Screen *screen, Arena *scratch)
@@ -528,7 +509,7 @@ static int run_snapshot(int argc, char **argv)
     Demo *demo = demo_create(arena, COLOR_DEPTH_NONE);
     Screen *screen = screen_create(COLOR_DEPTH_NONE);
     screen_resize(screen, width, height);
-    draw(demo, screen);
+    draw(screen, demo);
     int status = 0;
     for (int i = 1; i < argc; i++) {
         char bytes[64];
@@ -538,10 +519,10 @@ static int run_snapshot(int argc, char **argv)
             fprintf(stderr, "layers: unknown event %s\n%s", argv[i], USAGE);
             status = 2;
             break;
-        } else if (feed(demo, S(bytes)) == ACTION_QUIT) {
+        } else if (!feed(demo, S(bytes))) {
             break;
         }
-        draw(demo, screen);
+        draw(screen, demo);
     }
     if (status == 0) {
         print_screen(screen, demo->scratch);
@@ -555,151 +536,71 @@ static int run_snapshot(int argc, char **argv)
 
 // ---- the terminal ----
 
-typedef struct {
-    Terminal *terminal;
-    InputReader reader;
-    SignalWatch *watch;
-    Screen *screen;
-    int frames;
-    int fail_after;
-} Host;
-
-// wake_on_signal runs on the watch's thread: a stop signal wakes the loop,
-// which ends. Nothing else wakes it.
-static void wake_on_signal(void *context, Signal received)
+// take_event quits on q, wherever the focus is, and gives the tree the rest.
+static bool take_event(TuiSession *session, const Event *event, void *context)
 {
-    terminal_wake(context);
+    Demo *demo = context;
+    if (is_char(event, 'q')) {
+        tui_session_quit(session);
+        return true;
+    }
+    return tui_dispatch(demo->ui, demo->scratch, event);
 }
 
-[[nodiscard]] static Error terminal_start(Host *host, Err *err)
+// draw_counting draws, and wakes the run once it has drawn the frames
+// --fail-after names, so that tick ends it without waiting for input.
+static void draw_counting(Screen *screen, void *context)
 {
-    Error result = terminal_open(&host->terminal, err);
-    if (result != ERR_OK) {
-        return result;
+    Demo *demo = context;
+    draw(screen, demo);
+    if (++demo->frames == demo->fail_after) {
+        tui_session_wake(demo->session);
     }
-    result = signal_watch_start(wake_on_signal, host->terminal, &host->watch, err);
-    if (result == ERR_OK) {
-        result = terminal_write(host->terminal, S(MODES_ON), err);
-    }
-    TerminalSize size = terminal_size(host->terminal);
-    resize_screen(host->screen, size.columns, size.rows);
-    return result;
 }
 
-// terminal_stop restores every mode the demo turned on and closes the terminal.
-static void terminal_stop(Host *host)
+// tick reads the followed theme file again when it has changed, and fails the
+// run once --fail-after's frames are drawn, to check that the terminal is
+// restored after an error.
+[[nodiscard]] static Error tick(TuiSession *session, void *context, Err *err)
 {
-    if (host->terminal == nullptr) {
-        return;
+    Demo *demo = context;
+    follow_theme(demo);
+    if (demo->fail_after == 0 || demo->frames < demo->fail_after) {
+        return ERR_OK;
     }
-    Error ignored = terminal_write(host->terminal, S(MODES_OFF), nullptr);
-    unused(ignored);
-    if (host->watch != nullptr) {
-        signal_watch_stop(host->watch);
-    }
-    terminal_close(host->terminal);
-    host->terminal = nullptr;
-    host->watch = nullptr;
-}
-
-// suspend turns the demo's modes off, stops as Ctrl-Z would with the
-// terminal's own handling, and turns them on again once the shell continues it.
-[[nodiscard]] static Error suspend(Host *host, Err *err)
-{
-    Error result = terminal_write(host->terminal, S(MODES_OFF), err);
-    if (result != ERR_OK) {
-        return result;
-    }
-    terminal_suspend(host->terminal);
-    return terminal_write(host->terminal, S(MODES_ON), err);
-}
-
-[[nodiscard]] static Error present(Demo *demo, Host *host, Err *err)
-{
-    tui_set_time(demo->ui, clock_monotonic_ns() / 1000000);
-    draw(demo, host->screen);
-    ArenaMark mark = arena_mark(demo->scratch);
-    StringBuilder out = str_builder_create(demo->scratch, 16384);
-    screen_render(host->screen, &out);
-    Error result = ERR_OK;
-    if (out.len > 0) {
-        result = terminal_write(host->terminal, (String){ out.data, out.len }, err);
-        host->frames++;
-    }
-    arena_release(mark);
-    if (result == ERR_OK && host->fail_after > 0 && host->frames >= host->fail_after) {
-        return err_set(err, ERR_CANCELLED, "failing after %d frames, as --fail-after asks", host->frames);
-    }
-    return result;
-}
-
-// read_events handles the input that has arrived.
-static Action read_events(Demo *demo, Host *host)
-{
-    Event event;
-    while (input_read(&host->reader, host->terminal, &event)) {
-        Action action = handle_event(demo, &event);
-        if (action != ACTION_NONE) {
-            return action;
-        }
-    }
-    return ACTION_NONE;
-}
-
-[[nodiscard]] static Error run_loop(Demo *demo, Host *host, Err *err)
-{
-    Error result = present(demo, host, err);
-    while (result == ERR_OK) {
-        int wait_ms = tui_animating(demo->ui) ? FRAME_MS : demo->followed.path.len > 0 ? THEME_CHECK_MS : -1;
-        TerminalReady ready = terminal_wait(host->terminal, wait_ms);
-        if (ready.woken) {
-            return ERR_OK;
-        }
-        if (ready.resized) {
-            TerminalSize size = terminal_size(host->terminal);
-            resize_screen(host->screen, size.columns, size.rows);
-        }
-        Action action = ready.input ? read_events(demo, host) : ACTION_NONE;
-        if (action == ACTION_QUIT) {
-            return ERR_OK;
-        }
-        if (action == ACTION_SUSPEND) {
-            result = suspend(host, err);
-            if (result != ERR_OK) {
-                return result;
-            }
-            screen_invalidate(host->screen);
-        }
-        follow_theme(demo);
-        result = present(demo, host, err);
-    }
-    return result;
+    return err_set(err, ERR_CANCELLED, "failing after frame %d, as --fail-after asks", demo->frames);
 }
 
 // run_terminal runs the demo in the terminal, in the theme file at theme_path
 // when it is not empty.
 static int run_terminal(int fail_after, String theme_path)
 {
-    signals_block();
     Arena *arena = arena_create(0);
-    ColorDepth depth = color_depth_detect(arena, true);
-    Demo *demo = demo_create(arena, depth);
-    Host host = { .screen = screen_create(depth), .fail_after = fail_after };
+    TuiSession *session = nullptr;
     Err err = { 0 };
     TuiTheme theme;
-    Error result = theme_path.len > 0 ? tui_theme_load(demo->scratch, theme_path, &theme, &err) : ERR_OK;
+    Error result = theme_path.len > 0 ? tui_theme_load(arena, theme_path, &theme, &err) : ERR_OK;
     if (result == ERR_OK) {
+        result = tui_session_open(arena, (TuiSessionModes){ .mouse = true, .paste = true }, &session, &err);
+    }
+    if (result == ERR_OK) {
+        Demo *demo = demo_create(arena, tui_session_depth(session));
+        demo->session = session;
+        demo->fail_after = fail_after;
         demo->followed.path = theme_path;
         follow_theme(demo);
-        result = terminal_start(&host, &err);
+        TuiSessionLoop loop = {
+            .event = take_event,
+            .tick = tick,
+            .draw = draw_counting,
+            .context = demo,
+            .tick_ms = theme_path.len > 0 ? THEME_CHECK_MS : 0,
+        };
+        result = tui_session_run(session, demo->ui, loop, &err);
+        tui_session_close(session);
+        logbuf_destroy(demo->log);
+        arena_destroy(demo->scratch);
     }
-    if (result == ERR_OK) {
-        result = run_loop(demo, &host, &err);
-    }
-    terminal_stop(&host);
-    screen_destroy(host.screen);
-    logbuf_destroy(demo->log);
-    arena_destroy(demo->scratch);
     arena_destroy(arena);
     if (result != ERR_OK) {
         fprintf(stderr, "layers: %s\n", err.msg);
