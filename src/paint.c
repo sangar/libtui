@@ -62,14 +62,52 @@ void tui_refresh(Tui *ui, Arena *scratch)
     }
 }
 
+enum {
+    GLYPH_THUMB = 0x2503,       // ┃
+    GLYPH_HEAVY_THUMB = 0x2588, // █, which shows on a heavy border
+};
+
+// border_is_heavy reports whether element's border shows heavy: as its kind,
+// or for focus that no colour shows.
+static bool border_is_heavy(const Tui *ui, Element element)
+{
+    bool focused = element_equal(element, ui->focus);
+    return node_of(element)->spec.border == BORDER_THICK ||
+           (focused && (!ui->themed || ui->depth == COLOR_DEPTH_NONE));
+}
+
+// draw_thumb sizes the thumb to the share of items that shows, as bprocs
+// does, and leaves the track bare when everything shows.
+void draw_thumb(Screen *screen, Element element, size_t first, size_t visible, size_t total)
+{
+    const Tui *ui = element.owner;
+    const Node *node = node_of(element);
+    Rect bounds = node->bounds;
+    int track = bounds.height - 2;
+    if (node->spec.border == BORDER_NONE || total <= visible || track < 2) {
+        return;
+    }
+    int thumb = (int)((size_t)track * visible / total);
+    thumb = thumb < 1 ? 1 : thumb;
+    int start = (int)((size_t)(track - thumb) * min_size(first, total - visible) / (total - visible));
+    uint32_t glyph = border_is_heavy(ui, element) ? GLYPH_HEAVY_THUMB : GLYPH_THUMB;
+    Brush brush = tui_brush(ui, ui->theme.focus);
+    screen_view(screen, 0, 0, ui->size.width, ui->size.height, node->clip);
+    for (int i = 0; i < thumb; i++) {
+        screen_glyph(screen, bounds.x + bounds.width - 1, bounds.y + 1 + start + i, glyph, brush.fg, brush.attrs);
+    }
+    screen_view_reset(screen);
+}
+
 // border_panel is how an element's border looks: in the theme, lit toward
 // its focus colour and brighter with focus, or without a theme in the
 // terminal's own colours. Focus that no colour shows is a heavy border.
-static Panel border_panel(const Tui *ui, const ElementSpec *spec, bool focused)
+static Panel border_panel(const Tui *ui, Element element)
 {
-    bool heavy = focused && (!ui->themed || ui->depth == COLOR_DEPTH_NONE);
+    const ElementSpec *spec = &node_of(element)->spec;
+    bool focused = element_equal(element, ui->focus);
     Panel panel = { .title = spec->title, .info = spec->info,
-                    .glyphs = BORDER_GLYPHS[heavy ? BORDER_THICK : spec->border] };
+                    .glyphs = BORDER_GLYPHS[border_is_heavy(ui, element) ? BORDER_THICK : spec->border] };
     if (!ui->themed) {
         panel.title_color = panel.info_color = panel.border = panel.glow = TUI_INK;
         panel.attrs = ATTR_DEFAULT_FG;
@@ -86,21 +124,33 @@ static Panel border_panel(const Tui *ui, const ElementSpec *spec, bool focused)
 
 // draw_border draws the border where it lies inside the element's clip, so a
 // clipped element shows no border at the clip's edge.
-static void draw_border(const Tui *ui, Screen *screen, const Node *node, bool focused)
+static void draw_border(Screen *screen, Element element)
 {
+    const Tui *ui = element.owner;
+    const Node *node = node_of(element);
     screen_view(screen, 0, 0, ui->size.width, ui->size.height, node->clip);
-    draw_panel(screen, node->bounds, border_panel(ui, &node->spec, focused));
+    draw_panel(screen, node->bounds, border_panel(ui, element));
     screen_view_reset(screen);
+}
+
+// own_background is what opaque element fills with: its own background, or
+// the theme's surface inside the presented modal and its background elsewhere.
+static TuiColor own_background(const Tui *ui, Element element)
+{
+    const ElementSpec *spec = &node_of(element)->spec;
+    if (spec->background.set || !ui->themed || !element_is_live(ui->scope) || !element_within(element, ui->scope)) {
+        return spec->background;
+    }
+    return tui_rgb(ui->theme.surface);
 }
 
 // background_under is the background element paints over: that of the
 // nearest opaque element from it up, or the theme's.
-static TuiColor background_under(Element element)
+static TuiColor background_under(const Tui *ui, Element element)
 {
     for (Element at = element; element_is_live(at); at = node_of(at)->parent) {
-        const ElementSpec *spec = &node_of(at)->spec;
-        if (spec->opaque) {
-            return spec->background;
+        if (node_of(at)->spec.opaque) {
+            return own_background(ui, at);
         }
     }
     return (TuiColor){ 0 };
@@ -134,22 +184,25 @@ static void paint_element(const Tui *ui, Arena *scratch, Screen *screen, Element
         backdrop(ui, screen, node->clip, spec);
     }
     if (spec->opaque) {
-        fill_blank(ui, screen, node->clip, spec->background);
+        fill_blank(ui, screen, node->clip, own_background(ui, element));
     }
     if (spec->border != BORDER_NONE) {
-        draw_border(ui, screen, node, element_equal(element, ui->focus));
+        draw_border(screen, element);
+        if (spec->scroller) {
+            draw_thumb(screen, element, (size_t)node->scroll, (size_t)node->viewport.height,
+                       (size_t)node->content_height);
+        }
     }
     Rect clip = rect_intersect(node->clip, node->viewport);
     if (rect_is_empty(clip)) {
         return;
     }
-    Rect viewport = node->viewport;
-    screen_view(screen, viewport.x, viewport.y, viewport.width, viewport.height, clip);
-    Canvas canvas = { .screen = screen, .scratch = scratch, .size = { viewport.width, viewport.height }, .ui = ui,
-                      .background = background_under(element) };
+    Canvas canvas = { .screen = screen, .scratch = scratch, .element = element, .area = node->viewport,
+                      .clip = clip, .background = background_under(ui, element) };
+    canvas_enter(&canvas);
     if (spec->text.len > 0) {
-        canvas_text(&canvas, 0, 0, spec->text, ui->themed ? ui->theme.text : TUI_INK,
-                    ui->themed ? 0 : ATTR_DEFAULT_FG);
+        Brush brush = tui_brush(ui, ui->theme.text);
+        canvas_text(&canvas, 0, 0, spec->text, brush.fg, brush.attrs);
     }
     if (spec->ops.paint != nullptr) {
         spec->ops.paint(&canvas, spec->state);
@@ -169,6 +222,7 @@ bool tui_frame(Tui *ui, Arena *scratch, Screen *screen)
     if (ui->pending == WORK_NONE) {
         return false;
     }
+    ui->animating = false;
     fill_blank(ui, screen, (Rect){ 0, 0, size.width, size.height }, (TuiColor){ 0 });
     for (size_t i = 0; i < ui->order_count; i++) {
         paint_element(ui, scratch, screen, ui->order[i]);

@@ -12,6 +12,11 @@ static bool is_control(uint32_t codepoint)
     return codepoint < 0x20 || (codepoint >= 0x7f && codepoint < 0xa0);
 }
 
+Brush tui_brush(const Tui *ui, Rgb color)
+{
+    return ui->themed ? (Brush){ color, 0 } : (Brush){ TUI_INK, ATTR_DEFAULT_FG };
+}
+
 bool label_is_valid(String text)
 {
     if (!utf8_is_valid(text)) {
@@ -45,9 +50,23 @@ void fill_blank(const Tui *ui, Screen *screen, Rect rect, TuiColor background)
     screen_paint(screen, rect, background.set ? background.rgb : ui->theme.background);
 }
 
+void canvas_enter(const Canvas *canvas)
+{
+    Rect area = canvas->area;
+    screen_view(canvas->screen, area.x, area.y, area.width, area.height, canvas->clip);
+}
+
+Canvas canvas_part(const Canvas *canvas, Rect rect)
+{
+    Canvas part = *canvas;
+    part.area = (Rect){ canvas->area.x + rect.x, canvas->area.y + rect.y, rect.width, rect.height };
+    part.clip = rect_intersect(canvas->clip, part.area);
+    return part;
+}
+
 TuiSize canvas_size(const Canvas *canvas)
 {
-    return canvas->size;
+    return (TuiSize){ canvas->area.width, canvas->area.height };
 }
 
 Screen *canvas_screen(Canvas *canvas)
@@ -57,7 +76,7 @@ Screen *canvas_screen(Canvas *canvas)
 
 void canvas_fill(Canvas *canvas, Rect rect)
 {
-    fill_blank(canvas->ui, canvas->screen, rect, canvas->background);
+    fill_blank(canvas->element.owner, canvas->screen, rect, canvas->background);
 }
 
 void canvas_glyph(Canvas *canvas, int x, int y, uint32_t glyph, Rgb fg, uint8_t attrs)

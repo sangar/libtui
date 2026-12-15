@@ -41,18 +41,27 @@ struct Tui {
     size_t order_capacity;
     TuiTheme theme;
     bool themed;
+    int64_t now_ms;
+    bool animating; // the last painted frame showed something that changes with time
     Element focus;
     Element scope;       // the presented modal, or none
     Element saved_focus; // focus before the modal
 };
 
+// Canvas is the element's content area, or a part of it, on the screen.
 struct Canvas {
-    Screen *screen; // in the view of the element's content
+    Screen *screen;
     Arena *scratch;
-    TuiSize size;
-    const Tui *ui;
+    Element element;
+    Rect area;           // on the screen
+    Rect clip;           // the part of area that shows
     TuiColor background; // what the element paints over
 };
+
+// canvas_enter views the screen through canvas, for drawing in its coordinates.
+void canvas_enter(const Canvas *canvas);
+// canvas_part is the part rect of canvas, in its coordinates, as a canvas of its own.
+Canvas canvas_part(const Canvas *canvas, Rect rect);
 
 // screen_view makes screen_* calls count from (x, y), reach only clip and
 // measure width by height, all in the grid's coordinates, while an element
@@ -64,6 +73,19 @@ void screen_view_reset(Screen *screen);
 // such as when a backdrop fades them.
 extern const Rgb TUI_INK;
 extern const Rgb TUI_PAPER;
+
+// Brush is a colour to draw in with the attributes it needs.
+typedef struct Brush {
+    Rgb fg;
+    uint8_t attrs;
+} Brush;
+
+// tui_brush is color, one of the theme's, or without a theme the terminal's own
+// foreground.
+Brush tui_brush(const Tui *ui, Rgb color);
+// draw_thumb puts a scrollbar thumb on the right border of element, if it
+// has one, where it shows, for a view of visible items out of total starting at first.
+void draw_thumb(Screen *screen, Element element, size_t first, size_t visible, size_t total);
 
 // node_of is the element's node, or nullptr for a stale or zero handle. It
 // is valid until the next element_create.
@@ -78,6 +100,11 @@ bool node_attached(Element element);
 bool element_within(Element element, Element ancestor);
 // tui_scope is the presented modal, or the root.
 Element tui_scope(const Tui *ui);
+
+// key_is_char and key_is_ctrl report whether event is codepoint typed alone,
+// or with Ctrl.
+bool key_is_char(const Event *event, uint32_t codepoint);
+bool key_is_ctrl(const Event *event, uint32_t codepoint);
 
 // label_is_valid reports whether text can be a label: UTF-8 without controls.
 bool label_is_valid(String text);

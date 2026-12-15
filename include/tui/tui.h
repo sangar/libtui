@@ -26,10 +26,11 @@ typedef struct Element {
 // depth is the screen's: at COLOR_DEPTH_NONE a backdrop dims instead of fading.
 Tui *tui_create(Arena *arena, ColorDepth depth);
 // TuiTheme is the colours libtui draws elements in: the screen and opaque
-// elements on background, labels and titles in text, info in muted, and
-// borders in border, lit toward focus and brighter on the focused element.
-// surface, faint, highlight and selection are for the application and the
-// widgets: overlays, empty meters, keys in hints and the selected row.
+// elements on background, or on surface inside the presented modal, labels
+// and titles in text, info in muted, and borders in border, lit toward focus
+// and brighter on the focused element. faint, highlight and selection are for
+// the application and the widgets: empty meters, keys in hints and the
+// selected row.
 typedef struct TuiTheme {
     Rgb background;
     Rgb surface;
@@ -47,6 +48,12 @@ typedef struct TuiTheme {
 // elements' own colours do not show and focus shows as a heavy border, as it
 // does at COLOR_DEPTH_NONE.
 void tui_set_theme(Tui *ui, const TuiTheme *theme);
+// tui_set_time gives the UI the time animated elements show, in milliseconds
+// from any fixed start; what changes with it paints again at the next frame.
+void tui_set_time(Tui *ui, int64_t now_ms);
+// tui_animating reports whether the last painted frame showed something that
+// changes with time, so the host should set the time and frame again soon.
+bool tui_animating(const Tui *ui);
 // tui_root is the root, a column that fills the screen.
 Element tui_root(const Tui *ui);
 

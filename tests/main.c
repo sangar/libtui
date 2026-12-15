@@ -11,10 +11,16 @@
 #include "mc/text/str.h"
 #include "mc/text/utf8.h"
 #include "tui/canvas.h"
+#include "tui/dialog.h"
 #include "tui/draw.h"
 #include "tui/element.h"
+#include "tui/field.h"
+#include "tui/hints.h"
 #include "tui/input.h"
 #include "tui/layout.h"
+#include "tui/list.h"
+#include "tui/log.h"
+#include "tui/toast.h"
 #include "tui/tui.h"
 
 typedef struct {
@@ -197,6 +203,7 @@ static Workspace workspace_build(Test *test, Fixture *f, Hits *hits)
 #include "test_paint.c"
 #include "test_input.c"
 #include "test_screen.c"
+#include "test_widgets.c"
 
 typedef struct {
     const char *name;
@@ -220,6 +227,7 @@ static const TestCase CASES[] = {
     { "z stays inside its stacking context", test_z_inside_context },
     { "removing an overlay reveals the card", test_overlay_removal },
     { "a scrolled list invents no border", test_scrolled_list_border },
+    { "a scroller shows a thumb while its content overflows", test_scroller_thumb },
     { "text and wide glyphs at overlay edges", test_text_at_overlay_edges },
     { "an identical render writes nothing", test_identical_render },
     { "the backdrop dims without colours", test_backdrop_dims },
@@ -247,6 +255,15 @@ static const TestCase CASES[] = {
     { "the screen fades toward a colour", screen_fades_toward_a_colour },
     { "the screen writes hyperlinks", screen_writes_hyperlinks },
     { "rects hold their cells", rects_hold_their_cells },
+    { "a list moves its selection with keys and keeps it in view", test_list_keys },
+    { "a list takes clicks and the wheel", test_list_pointer },
+    { "hints that do not fit are left out from the end", test_hints_drop_from_the_end },
+    { "a dialog shades the screen, takes focus and leaves on Escape", test_dialog },
+    { "a toast fades in, shows and leaves with time", test_toast },
+    { "a field takes typing, pastes and Backspace", test_field },
+    { "a log view follows, holds and follows again", test_log_follows_and_holds },
+    { "a log view filters, marks and finds the search", test_log_search },
+    { "a log view shows a placeholder and a cursor", test_log_placeholder_and_cursor },
 };
 
 int main(void)

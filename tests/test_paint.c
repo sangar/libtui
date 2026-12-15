@@ -209,3 +209,20 @@ static void test_backdrop_shades(Test *test)
           "what lies under is darkened");
     fixture_end(&f);
 }
+
+static void test_scroller_thumb(Test *test)
+{
+    Fixture f = fixture_start(10, 6);
+    Element list = add(test, f.root, (ElementSpec){ .border = BORDER_NORMAL, .scroller = true });
+    for (int i = 0; i < 8; i++) {
+        add(test, list, (ElementSpec){ .height = tui_cells(1), .text = S("row") });
+    }
+    frame(&f);
+    check(test, glyph_at(&f, 9, 1) == U'┃' && glyph_at(&f, 9, 2) == U'┃' && glyph_at(&f, 9, 3) == U'│',
+          "half the rows show, so the thumb fills the top half of the track");
+    element_set_scroll(list, 4);
+    frame(&f);
+    check(test, glyph_at(&f, 9, 2) == U'│' && glyph_at(&f, 9, 3) == U'┃' && glyph_at(&f, 9, 4) == U'┃',
+          "scrolled to the end, it fills the bottom half");
+    fixture_end(&f);
+}

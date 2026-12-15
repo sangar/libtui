@@ -22,6 +22,19 @@ void tui_set_theme(Tui *ui, const TuiTheme *theme)
     tui_mark(ui, WORK_PAINT);
 }
 
+void tui_set_time(Tui *ui, int64_t now_ms)
+{
+    ui->now_ms = now_ms;
+    if (ui->animating) {
+        tui_mark(ui, WORK_PAINT);
+    }
+}
+
+bool tui_animating(const Tui *ui)
+{
+    return ui->animating;
+}
+
 Element tui_root(const Tui *ui)
 {
     return ui->root;

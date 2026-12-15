@@ -1,5 +1,6 @@
 // layers is libtui's acceptance demo: a list of readings beside two
-// overlapping cards, a meter that moves between them and a modal help.
+// overlapping cards, a meter that moves between them, a log of the readings
+// selected and a modal help.
 //
 //     layers                           run in the terminal
 //     layers --snapshot WxH [event…]   print the screen after the events
@@ -23,14 +24,20 @@
 #include "mc/text/str.h"
 #include "mc/text/utf8.h"
 #include "tui/canvas.h"
+#include "tui/dialog.h"
 #include "tui/draw.h"
 #include "tui/element.h"
+#include "tui/field.h"
+#include "tui/hints.h"
 #include "tui/input.h"
 #include "tui/layout.h"
+#include "tui/list.h"
+#include "tui/log.h"
 #include "tui/screen.h"
+#include "tui/toast.h"
 #include "tui/tui.h"
 
-enum { SAMPLE_COUNT = 40, LABEL_BYTES = 40, MIN_WIDTH = 60, MIN_HEIGHT = 15 };
+enum { SAMPLE_COUNT = 40, LABEL_BYTES = 40, MIN_WIDTH = 60, MIN_HEIGHT = 15, FRAME_MS = 16 };
 
 // The terminal modes the demo turns on: the alternate screen, a hidden
 // cursor and mouse reports. MODES_OFF turns them off again.
@@ -55,9 +62,16 @@ static const TuiTheme THEME = {
 };
 static const Gradient READING = { { 0x9e, 0xce, 0x6a }, { 0xe0, 0xaf, 0x68 }, { 0xf7, 0x76, 0x8e } };
 
+// HINT_TEXT is each hint's key and label.
+static const char *const HINT_TEXT[][2] = {
+    { "↑↓", "select" }, { "/", "go to" }, { "tab", "focus" }, { "z", "raise" },
+    { "m", "meter" },   { "?", "help" },  { "q", "quit" },
+};
+
 static const char *const HELP_LINES[] = {
     "↑ ↓ or j k     move the selection",
     "Tab Shift-Tab  move focus",
+    "/              go to a sample by number",
     "z              raise card A above B",
     "m              move the meter",
     "Enter or Esc   close this help",
@@ -76,15 +90,19 @@ typedef struct {
     Arena *scratch;
     Tui *ui;
     Readings readings;
-    int selected;
-    // label_text holds each sample's label, unselected and selected; the labels borrow it.
-    char label_text[SAMPLE_COUNT][2][LABEL_BYTES];
-    Element labels[SAMPLE_COUNT];
+    TuiHint hints_text[countof(HINT_TEXT)];
     Element samples;
     Element card_a;
     Element card_b;
     Element meter;
     Element help;
+    Element toast;
+    Element hints;
+    Element finder; // "go to" and its field, in place of the hints
+    Element field;
+    LogBuffer *log;
+    TuiLogPosition position;
+    Element log_view;
 } Demo;
 
 typedef enum { ACTION_NONE, ACTION_QUIT, ACTION_SUSPEND } Action;
@@ -120,27 +138,25 @@ static void meter_paint(Canvas *canvas, const void *state)
 
 // ---- behaviour ----
 
-static void select_sample(Demo *demo, int sample)
+// sample_paint paints one sample of the list: its name and reading.
+static void sample_paint(Canvas *canvas, size_t row, bool selected, const void *state)
 {
-    if (sample < 0 || sample >= SAMPLE_COUNT || sample == demo->selected) {
-        return;
-    }
-    Error unselected = element_set_text(demo->labels[demo->selected], S(demo->label_text[demo->selected][0]), nullptr);
-    Error selected = element_set_text(demo->labels[sample], S(demo->label_text[sample][1]), nullptr);
-    assert(unselected == ERR_OK && selected == ERR_OK);
-    demo->selected = sample;
-    demo->readings.value = reading_of(sample);
+    char line[LABEL_BYTES];
+    snprintf(line, sizeof line, "prøve %02zu  %3d", row + 1, reading_of((int)row));
+    canvas_text(canvas, 2, 0, S(line), selected ? THEME.text : THEME.muted, selected ? ATTR_BOLD : 0);
+}
+
+static void sample_changed(Element list, size_t row, void *state)
+{
+    Demo *demo = state;
+    char line[80];
+    snprintf(line, sizeof line, "\x1b[36mprøve %02zu\x1b[0m reads %d\n", row + 1, reading_of((int)row));
+    logbuf_write(demo->log, S(line));
+    element_invalidate(demo->log_view, WORK_PAINT);
+    demo->readings.value = reading_of((int)row);
     demo->readings.peak = demo->readings.value > demo->readings.peak ? demo->readings.value : demo->readings.peak;
     history_push(&demo->readings.history, (float)demo->readings.value);
     element_invalidate(demo->meter, WORK_PAINT);
-
-    int rows = element_frame(demo->samples).height - 2;
-    int scroll = element_scroll(demo->samples);
-    if (sample < scroll) {
-        element_set_scroll(demo->samples, sample);
-    } else if (rows > 0 && sample >= scroll + rows) {
-        element_set_scroll(demo->samples, sample - rows + 1);
-    }
 }
 
 static bool is_char(const Event *event, uint32_t codepoint)
@@ -148,48 +164,72 @@ static bool is_char(const Event *event, uint32_t codepoint)
     return event->key == KEY_CHAR && !event->ctrl && !event->alt && event->codepoint == codepoint;
 }
 
-static bool samples_event(Element self, const Event *event, void *state)
+// show_finder swaps the hints for the finder, or back, moving focus along.
+static void show_finder(Demo *demo, bool shown)
+{
+    element_set_hidden(demo->hints, shown);
+    element_set_hidden(demo->finder, !shown);
+    tui_field_set_text(demo->field, S(""));
+    tui_log_search(demo->log_view, S(""), false);
+    Error focused = element_focus(shown ? demo->field : demo->samples, nullptr);
+    assert(focused == ERR_OK);
+}
+
+// finder_changed marks what is typed in the log.
+static void finder_changed(Element field, String text, void *state)
 {
     Demo *demo = state;
-    if (event->key == KEY_UP || is_char(event, 'k')) {
-        select_sample(demo, demo->selected - 1);
-        return true;
+    tui_log_search(demo->log_view, text, false);
+}
+
+// finder_event goes to the sample typed on Enter, and closes the finder on
+// Enter or Escape.
+static bool finder_event(Element self, const Event *event, void *state)
+{
+    Demo *demo = state;
+    if (event->key != KEY_ENTER && event->key != KEY_ESCAPE) {
+        return false;
     }
-    if (event->key == KEY_DOWN || is_char(event, 'j')) {
-        select_sample(demo, demo->selected + 1);
-        return true;
+    char number[8] = { 0 };
+    String text = tui_field_text(demo->field);
+    memcpy(number, text.data, text.len < sizeof number - 1 ? text.len : sizeof number - 1);
+    long sample = strtol(number, nullptr, 10);
+    if (event->key == KEY_ENTER && sample >= 1 && sample <= SAMPLE_COUNT) {
+        tui_list_select(demo->samples, (size_t)sample - 1);
+        sample_changed(demo->samples, (size_t)sample - 1, demo);
     }
-    if (event->key == KEY_MOUSE && event->mouse == MOUSE_PRESS) {
-        int row = event->y - 1;
-        if (row >= 0 && row < element_frame(self).height - 2) {
-            select_sample(demo, row + element_scroll(self));
-        }
-        return true;
-    }
-    return false;
+    show_finder(demo, false);
+    return true;
 }
 
 static bool workspace_event(Element self, const Event *event, void *state)
 {
     Demo *demo = state;
     if (is_char(event, 'z')) {
-        element_set_z(demo->card_a, element_z(demo->card_a) == 2 ? 0 : 2);
+        bool raise = element_z(demo->card_a) != 2;
+        element_set_z(demo->card_a, raise ? 2 : 0);
+        tui_toast_show(demo->toast, S(raise ? "card A on top" : "card B on top"));
         return true;
     }
     if (is_char(event, 'm')) {
-        Element to = element_equal(element_parent(demo->meter), demo->card_a) ? demo->card_b : demo->card_a;
-        return element_add(to, demo->meter, nullptr) == ERR_OK;
+        bool to_b = element_equal(element_parent(demo->meter), demo->card_a);
+        tui_toast_show(demo->toast, S(to_b ? "meter moved to card B" : "meter moved to card A"));
+        return element_add(to_b ? demo->card_b : demo->card_a, demo->meter, nullptr) == ERR_OK;
     }
     if (is_char(event, '?')) {
         return tui_present(demo->help, nullptr) == ERR_OK;
     }
+    if (is_char(event, '/')) {
+        show_finder(demo, true);
+        return true;
+    }
     return false;
 }
 
-static bool help_event(Element self, const Event *event, void *state)
+static bool help_event(Element dialog, const Event *event, void *state)
 {
-    if (event->key == KEY_ESCAPE || event->key == KEY_ENTER) {
-        tui_dismiss(self.owner);
+    if (event->key == KEY_ENTER) {
+        tui_dismiss(dialog.owner);
         return true;
     }
     return false;
@@ -249,19 +289,27 @@ static Demo *demo_create(Arena *arena, ColorDepth depth)
 
     Element workspace = attach(root, (ElementSpec){ .flow = FLOW_ROW, .ops = { .event = workspace_event },
                                                     .state = demo });
-    demo->samples = attach(workspace, (ElementSpec){ .width = tui_cells(22), .border = BORDER_ROUNDED,
-                                                     .title = S("samples"), .scroller = true, .focusable = true,
-                                                     .ops = { .event = samples_event }, .state = demo });
-    for (int i = 0; i < SAMPLE_COUNT; i++) {
-        for (int selected = 0; selected < 2; selected++) {
-            snprintf(demo->label_text[i][selected], LABEL_BYTES, "%s prøve %02d  %3d", selected ? ">" : " ", i + 1,
-                     reading_of(i));
-        }
-        demo->labels[i] = attach(demo->samples, (ElementSpec){ .height = tui_fit(), .pass_through = true,
-                                                               .text = S(demo->label_text[i][i == 0]) });
-    }
-    Element preview = attach(workspace, (ElementSpec){ .border = BORDER_ROUNDED, .title = S("preview"),
-                                                       .info = S("z raise · m move") });
+    demo->samples = tui_list_create(demo->ui,
+                                    (ElementSpec){ .width = tui_cells(22), .border = BORDER_ROUNDED,
+                                                   .title = S("samples") },
+                                    (TuiListSpec){ .count = SAMPLE_COUNT, .paint_row = sample_paint,
+                                                   .changed = sample_changed, .state = demo });
+    Error added = element_add(workspace, demo->samples, nullptr);
+    assert(added == ERR_OK);
+    demo->toast = tui_toast_create(demo->ui);
+    added = element_add(workspace, demo->toast, nullptr);
+    assert(added == ERR_OK);
+    Element right = attach(workspace, (ElementSpec){ 0 });
+    Element preview = attach(right, (ElementSpec){ .border = BORDER_ROUNDED, .title = S("preview"),
+                                                   .info = S("z raise · m move") });
+    demo->log = logbuf_create(1000, 1 << 20);
+    logbuf_write(demo->log, S("\x1b[1mreadings\x1b[0m as they are selected\n"));
+    demo->log_view = tui_log_create(demo->ui, (ElementSpec){ .height = tui_cells(8), .border = BORDER_ROUNDED,
+                                                             .title = S("log") },
+                                    nullptr);
+    tui_log_show(demo->log_view, demo->log, &demo->position);
+    added = element_add(right, demo->log_view, nullptr);
+    assert(added == ERR_OK);
     demo->card_a = add_card(preview, 2, 1, 0, "Card A");
     demo->card_b = add_card(preview, 14, 4, 1, "Card B");
     demo->meter = attach(demo->card_a, (ElementSpec){
@@ -270,17 +318,26 @@ static Demo *demo_create(Arena *arena, ColorDepth depth)
         .state = &demo->readings, .pass_through = true,
     });
 
-    attach(root, (ElementSpec){ .height = tui_fit(),
-                                .text = S("↑↓/jk select  Tab focus  z raise  m meter  ? help  q quit") });
+    for (size_t i = 0; i < countof(HINT_TEXT); i++) {
+        demo->hints_text[i] = (TuiHint){ S(HINT_TEXT[i][0]), S(HINT_TEXT[i][1]) };
+    }
+    Element footer = attach(root, (ElementSpec){ .height = tui_fit() });
+    demo->hints = tui_hints_create(demo->ui, (ElementSpec){ .height = tui_fit() }, demo->hints_text,
+                                   countof(demo->hints_text));
+    added = element_add(footer, demo->hints, nullptr);
+    assert(added == ERR_OK);
+    demo->finder = attach(footer, (ElementSpec){ .flow = FLOW_ROW, .height = tui_fit(), .hidden = true,
+                                                 .ops = { .event = finder_event }, .state = demo });
+    attach(demo->finder, (ElementSpec){ .width = tui_fit(), .height = tui_fit(), .text = S("go to sample ") });
+    demo->field = tui_field_create(demo->ui, (ElementSpec){ .height = tui_fit() }, (TuiFieldSpec){ .capacity = 4, .changed = finder_changed, .state = demo });
+    added = element_add(demo->finder, demo->field, nullptr);
+    assert(added == ERR_OK);
 
-    demo->help = attach(root, (ElementSpec){ .position = TUI_ABSOLUTE, .hidden = true, .shade = 0.4,
-                                             .ops = { .event = help_event } });
-    Element dialog = attach(demo->help, (ElementSpec){ .position = TUI_ABSOLUTE, .align_x = ALIGN_CENTER,
-                                                       .align_y = ALIGN_CENTER, .width = tui_fit(),
-                                                       .height = tui_fit(), .border = BORDER_ROUNDED,
-                                                       .title = S("help"), .padding = 1, .opaque = true,
-                                                       .background = tui_rgb(THEME.surface),
-                                                       .border_color = tui_rgb(THEME.focus) });
+    demo->help = tui_dialog_create(demo->ui, (TuiDialogSpec){ .title = S("help"), .width = tui_fit(),
+                                                              .height = tui_fit(), .event = help_event });
+    added = element_add(root, demo->help, nullptr);
+    assert(added == ERR_OK);
+    Element dialog = tui_dialog_panel(demo->help);
     for (size_t i = 0; i < countof(HELP_LINES); i++) {
         attach(dialog, (ElementSpec){ .height = tui_fit(), .text = S(HELP_LINES[i]) });
     }
@@ -436,6 +493,7 @@ static int run_snapshot(int argc, char **argv)
         print_screen(screen, demo->scratch);
     }
     screen_destroy(screen);
+    logbuf_destroy(demo->log);
     arena_destroy(demo->scratch);
     arena_destroy(arena);
     return status;
@@ -504,6 +562,7 @@ static void terminal_stop(Host *host)
 
 [[nodiscard]] static Error present(Demo *demo, Host *host, Err *err)
 {
+    tui_set_time(demo->ui, clock_monotonic_ns() / 1000000);
     draw(demo, host->screen);
     ArenaMark mark = arena_mark(demo->scratch);
     StringBuilder out = str_builder_create(demo->scratch, 16384);
@@ -537,7 +596,7 @@ static Action read_events(Demo *demo, Host *host)
 {
     Error result = present(demo, host, err);
     while (result == ERR_OK) {
-        TerminalReady ready = terminal_wait(host->terminal, -1);
+        TerminalReady ready = terminal_wait(host->terminal, tui_animating(demo->ui) ? FRAME_MS : -1);
         if (ready.woken) {
             return ERR_OK;
         }
@@ -575,6 +634,7 @@ static int run_terminal(int fail_after)
     }
     terminal_stop(&host);
     screen_destroy(host.screen);
+    logbuf_destroy(demo->log);
     arena_destroy(demo->scratch);
     arena_destroy(arena);
     if (result != ERR_OK) {

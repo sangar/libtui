@@ -53,13 +53,15 @@ typedef struct ElementOps {
 // siblings for painting and hit testing, the later sibling on top of an equal
 // one. An opaque element hides what lies under it; a transparent one only
 // draws its border and content. A scroller clips its content and scrolls it
-// vertically. A pass_through element is never the target of a pointer event.
+// vertically, with a thumb on its right border, if it has one, while not
+// all of the content shows. A pass_through element is never the target of a pointer event.
 // A positive shade scales the colours of what lies under the element by it,
 // as screen_shade does, and a positive fade then mixes them toward tint by
 // that much; at COLOR_DEPTH_NONE either dims them instead. text is a
 // one-line label, and title and info go on the top border as draw_panel puts
 // them, all three borrowed: keep them alive while the element shows them.
-// background is an opaque element's, and border_color its border's. state is
+// background is an opaque element's, the theme's by default, and
+// border_color its border's. state is
 // borrowed too.
 typedef struct ElementSpec {
     Flow flow;
