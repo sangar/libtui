@@ -60,6 +60,73 @@ static void test_absolute_takes_no_space(Test *test)
     fixture_end(&f);
 }
 
+static void test_set_frame(Test *test)
+{
+    Fixture f = fixture_start(20, 10);
+    Element row = add(test, f.root, (ElementSpec){ .flow = FLOW_ROW });
+    Element panel = add(test, row, (ElementSpec){ .border = BORDER_NORMAL, .padding = 1 });
+    Element child = add(test, panel, (ElementSpec){ 0 });
+    Element rest = add(test, row, (ElementSpec){ 0 });
+    frame(&f);
+    Rect initial = element_frame(panel);
+    element_set_frame(panel, initial);
+    check(test, frame(&f), "fixing even the current rectangle takes the panel out of flow");
+    check_rect(test, element_frame(rest), (Rect){ 0, 0, 20, 10 }, "siblings share the freed space");
+    check_rect(test, element_bounds(child), (Rect){ 2, 2, 6, 6 }, "the frame includes the border and padding");
+    screen_resize(f.screen, 30, 15);
+    frame(&f);
+    check_rect(test, element_frame(panel), initial, "the frame is fixed across resizes");
+    element_set_frame(panel, initial);
+    check(test, !frame(&f), "setting the same frame again does no work");
+    element_set_hidden(panel, true);
+    element_set_frame(panel, (Rect){ -1, 1, -5, 3 });
+    check(test, element_hidden(panel), "placement leaves visibility alone");
+    element_set_hidden(panel, false);
+    frame(&f);
+    check_rect(test, element_frame(panel), (Rect){ -1, 1, 0, 3 }, "negative sizes clamp as in tui_cells");
+    element_destroy(panel);
+    frame(&f);
+    element_set_frame(panel, initial);
+    element_set_frame(f.root, initial);
+    check(test, !frame(&f), "a stale handle and the root do nothing");
+    fixture_end(&f);
+}
+
+static void test_set_frame_scrolled(Test *test)
+{
+    Fixture f = fixture_start(16, 8);
+    Hits hits = { 0 };
+    Element scroller = add(test, f.root, (ElementSpec){ .border = BORDER_NORMAL, .scroller = true });
+    add(test, scroller, (ElementSpec){ .height = tui_cells(20) });
+    Element item = add(test, scroller, (ElementSpec){
+        .position = TUI_ABSOLUTE, .align_x = ALIGN_END, .align_y = ALIGN_END,
+        .width = tui_cells(2), .height = tui_cells(1),
+        .text = S("abcde"), .ops = { .event = record_hit }, .state = &hits,
+    });
+    element_set_scroll(scroller, 3);
+    frame(&f);
+    element_set_frame(item, (Rect){ 11, 4, 5, 2 });
+    Event click = click_at(14, 3);
+    tui_dispatch(f.ui, f.scratch, &click);
+    check(test, hits.count == 1 && hits.x == 2 && hits.y == 1, "a click uses the new frame before paint");
+    check_rect(test, element_bounds(item), (Rect){ 12, 2, 5, 2 }, "placement replaces anchors and follows scrolling");
+    click = click_at(15, 2);
+    tui_dispatch(f.ui, f.scratch, &click);
+    check(test, hits.count == 1, "the parent clips clicks");
+    frame(&f);
+    check(test, glyph_at(&f, 14, 2) == 'c' && glyph_at(&f, 15, 2) != 'd', "the parent clips painting too");
+
+    element_set_frame(item, (Rect){ 1, 4, 5, 2 });
+    click = click_at(14, 3);
+    tui_dispatch(f.ui, f.scratch, &click);
+    check(test, hits.count == 1, "the old position no longer takes clicks");
+    element_set_frame(item, (Rect){ 1, 4, 6, 2 });
+    click = click_at(7, 3);
+    tui_dispatch(f.ui, f.scratch, &click);
+    check(test, hits.count == 2 && hits.x == 5 && hits.y == 1, "the extra column takes clicks before paint");
+    fixture_end(&f);
+}
+
 static void test_nested_clips(Test *test)
 {
     Fixture f = fixture_start(20, 10);

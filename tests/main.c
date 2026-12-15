@@ -232,6 +232,8 @@ static const TestCase CASES[] = {
     { "odd fill splits favour earlier siblings", test_odd_fill_split },
     { "fill gets 0 without space", test_fill_without_space },
     { "absolute children take no space", test_absolute_takes_no_space },
+    { "set a fixed frame", test_set_frame },
+    { "move and resize inside a scroller", test_set_frame_scrolled },
     { "nested clips", test_nested_clips },
     { "scroll is clamped after a resize", test_scroll_clamped_after_resize },
     { "the later sibling is on top at equal z", test_equal_z_later_on_top },
