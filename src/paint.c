@@ -115,8 +115,8 @@ static Panel border_panel(const Tui *ui, Element element)
     }
     const TuiTheme *theme = &ui->theme;
     Rgb border = spec->border_color.set ? spec->border_color.rgb : theme->border;
-    panel.title_color = theme->text;
-    panel.info_color = theme->muted;
+    panel.title_color = spec->title_color.set ? spec->title_color.rgb : theme->text;
+    panel.info_color = spec->info_color.set ? spec->info_color.rgb : theme->muted;
     panel.border = focused ? rgb_mix(theme->focus, border, 0.55) : border;
     panel.glow = focused ? theme->focus : rgb_mix(border, theme->focus, 0.4);
     return panel;

@@ -41,6 +41,14 @@ bool element_hidden(Element element);
 // element_set_text replaces the label; text that is not valid UTF-8 or holds
 // terminal controls is ERR_INVALID_ARGUMENT and changes nothing.
 [[nodiscard]] Error element_set_text(Element element, String text, Err *err);
+// element_set_title and element_set_info replace the words on the top border
+// and their colour, which the zero TuiColor leaves to the theme. The words are
+// borrowed, as element_create's, and must be UTF-8 without terminal controls.
+void element_set_title(Element element, String title, TuiColor color);
+void element_set_info(Element element, String info, TuiColor color);
+// element_set_border_color colours the border, or for the zero TuiColor
+// leaves it to the theme.
+void element_set_border_color(Element element, TuiColor color);
 // element_set_scroll scrolls a scroller's content up by y rows; the next
 // frame clamps it to the content.
 void element_set_scroll(Element element, int y);

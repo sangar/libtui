@@ -180,6 +180,28 @@ static void test_theme_colours(Test *test)
     fixture_end(&f);
 }
 
+static void test_border_words(Test *test)
+{
+    Fixture f = fixture_in(22, 3, COLOR_DEPTH_TRUE);
+    tui_set_theme(f.ui, &TEST_THEME);
+    Element box = add(test, f.root, (ElementSpec){ .border = BORDER_NORMAL, .title = S("T"), .info = S("i") });
+    frame(&f);
+    Rgb own = { 0x40, 0x00, 0x00 };
+    element_set_title(box, S("Title"), tui_rgb(own));
+    element_set_info(box, S("info"), (TuiColor){ 0 });
+    element_set_border_color(box, tui_rgb(own));
+    check(test, tui_frame(f.ui, f.scratch, f.screen), "new words paint again");
+    check(test, glyph_at(&f, 3, 0) == 'T' && glyph_at(&f, 7, 0) == 'e' && rgb_equal(fg_at(&f, 3, 0), own),
+          "the title shows in its colour");
+    check_str(test, row_text(&f, 0), S("┌┤ Title ├──┤ info ├─┐"), "the words show");
+    check(test, rgb_equal(fg_at(&f, 15, 0), TEST_THEME.muted), "the info is in the theme's colour");
+    check(test, rgb_equal(fg_at(&f, 0, 2), own), "the border shows in its colour");
+    element_set_title(box, S("Title"), tui_rgb(own));
+    element_set_border_color(box, tui_rgb(own));
+    check(test, !tui_frame(f.ui, f.scratch, f.screen), "the same words and colours are no change");
+    fixture_end(&f);
+}
+
 static void test_heavy_focus(Test *test)
 {
     ElementSpec spec = { .position = TUI_ABSOLUTE, .width = tui_cells(4), .height = tui_cells(3),
