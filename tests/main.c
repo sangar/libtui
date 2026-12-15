@@ -5,10 +5,13 @@
 #include <string.h>
 
 #include "mc/core/arena.h"
-#include "mc/term/screen.h"
+#include "mc/term/layout.h"
+#include "mc/term/progress.h"
+#include "tui/screen.h"
 #include "mc/text/str.h"
 #include "mc/text/utf8.h"
 #include "tui/canvas.h"
+#include "tui/draw.h"
 #include "tui/element.h"
 #include "tui/input.h"
 #include "tui/layout.h"
@@ -16,6 +19,7 @@
 
 typedef struct {
     const char *name;
+    Arena *arena;
     unsigned checks;
     unsigned failures;
 } Test;
@@ -27,6 +31,14 @@ static void check(Test *test, bool ok, const char *what)
         test->failures++;
         printf("  FAIL %s: %s\n", test->name, what);
     }
+}
+
+static void check_str(Test *test, String actual, String expected, const char *what)
+{
+    if (!str_equal(actual, expected)) {
+        printf("  got \"%.*s\", want \"%.*s\"\n", (int)actual.len, actual.data, (int)expected.len, expected.data);
+    }
+    check(test, str_equal(actual, expected), what);
 }
 
 static void check_rect(Test *test, Rect actual, Rect expected, const char *what)
@@ -110,6 +122,8 @@ static bool halves_are_whole(Fixture *f)
     return true;
 }
 
+static const Rgb TUI_TEST_INK = { 0xff, 0xff, 0xff };
+
 static Event click_at(int x, int y)
 {
     return (Event){ .key = KEY_MOUSE, .mouse = MOUSE_PRESS, .x = x, .y = y };
@@ -177,6 +191,7 @@ static Workspace workspace_build(Test *test, Fixture *f, Hits *hits)
 #include "test_layout.c"
 #include "test_paint.c"
 #include "test_input.c"
+#include "test_screen.c"
 
 typedef struct {
     const char *name;
@@ -203,6 +218,7 @@ static const TestCase CASES[] = {
     { "text and wide glyphs at overlay edges", test_text_at_overlay_edges },
     { "an identical render writes nothing", test_identical_render },
     { "the backdrop dims without colours", test_backdrop_dims },
+    { "a paint callback draws on the screen in its own coordinates", test_screen_in_a_paint_callback },
     { "clicks follow z", test_clicks_follow_z },
     { "z leaves focus and Tab order", test_z_leaves_focus },
     { "a modal holds input and restores focus", test_modal },
@@ -211,6 +227,18 @@ static const TestCase CASES[] = {
     { "the wheel scrolls the nearest scroller", test_wheel_scrolls },
     { "a batch of changes paints once", test_batch_paints_once },
     { "reparenting keeps memory bounded", test_reparenting_memory },
+    { "the screen writes only what changed", screen_writes_only_what_changed },
+    { "the screen keeps wide glyphs whole", screen_keeps_wide_glyphs_whole },
+    { "painting keeps wide glyphs at its edges whole", screen_paint_keeps_wide_glyphs_whole },
+    { "graphs plot in braille", graphs_plot_in_braille },
+    { "panels, meters and sparklines take glyphs", panels_meters_and_sparklines_take_glyphs },
+    { "the screen draws styled text", screen_draws_styled_text },
+    { "the screen wraps log lines", screen_wraps_log_lines },
+    { "the screen wraps with the theme colours", screen_wraps_with_the_theme_colours },
+    { "the screen keeps the terminal colours", screen_keeps_the_terminal_colours },
+    { "the screen fades toward a colour", screen_fades_toward_a_colour },
+    { "the screen writes hyperlinks", screen_writes_hyperlinks },
+    { "rects hold their cells", rects_hold_their_cells },
 };
 
 int main(void)
@@ -218,8 +246,9 @@ int main(void)
     unsigned checks = 0;
     unsigned failed = 0;
     for (size_t i = 0; i < countof(CASES); i++) {
-        Test test = { .name = CASES[i].name };
+        Test test = { .name = CASES[i].name, .arena = arena_create(0) };
         CASES[i].run(&test);
+        arena_destroy(test.arena);
         checks += test.checks;
         failed += test.failures > 0 ? 1 : 0;
     }

@@ -9,7 +9,6 @@
 // terminal, so libtui could equally run inside another program's loop.
 
 #include <assert.h>
-#include <signal.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -17,8 +16,8 @@
 #include "mc/core/arena.h"
 #include "mc/platform/platform.h"
 #include "mc/platform/terminal.h"
+#include "mc/term/ansi.h"
 #include "mc/term/input.h"
-#include "mc/term/screen.h"
 #include "mc/term/style.h"
 #include "mc/text/str.h"
 #include "mc/text/utf8.h"
@@ -26,14 +25,15 @@
 #include "tui/element.h"
 #include "tui/input.h"
 #include "tui/layout.h"
+#include "tui/screen.h"
 #include "tui/tui.h"
 
-enum { SAMPLE_COUNT = 40, LABEL_BYTES = 40, MIN_WIDTH = 60, MIN_HEIGHT = 15, INPUT_BYTES = 4096, ESCAPE_WAIT_MS = 50 };
+enum { SAMPLE_COUNT = 40, LABEL_BYTES = 40, MIN_WIDTH = 60, MIN_HEIGHT = 15 };
 
 // The terminal modes the demo turns on: the alternate screen, a hidden
-// cursor and mouse reports in SGR form. MODES_OFF turns them off again.
-static const char MODES_ON[] = "\x1b[?1049h\x1b[?25l\x1b[?1000h\x1b[?1006h";
-static const char MODES_OFF[] = "\x1b[?1006l\x1b[?1000l\x1b[?25h\x1b[?1049l";
+// cursor and mouse reports. MODES_OFF turns them off again.
+static const char MODES_ON[] = ANSI_ALT_SCREEN_ON ANSI_CURSOR_HIDE ANSI_MOUSE_ON;
+static const char MODES_OFF[] = ANSI_MOUSE_OFF ANSI_CURSOR_SHOW ANSI_ALT_SCREEN_OFF;
 
 static const char USAGE[] = "usage: layers [--snapshot WxH [event...] | --fail-after FRAMES]\n"
                             "events: key:<k> with k one character or up, down, tab, backtab, enter, esc;\n"
@@ -421,6 +421,7 @@ static int run_snapshot(int argc, char **argv)
 
 typedef struct {
     Terminal *terminal;
+    InputReader reader;
     SignalWatch *watch;
     Screen *screen;
     int frames;
@@ -465,14 +466,16 @@ static void terminal_stop(Host *host)
     host->watch = nullptr;
 }
 
-// suspend gives the terminal back to the shell, stops the process as Ctrl-Z
-// would with the terminal's own handling, and takes the terminal again once
-// the shell continues it.
+// suspend turns the demo's modes off, stops as Ctrl-Z would with the
+// terminal's own handling, and turns them on again once the shell continues it.
 [[nodiscard]] static Error suspend(Host *host, Err *err)
 {
-    terminal_stop(host);
-    raise(SIGTSTP);
-    return terminal_start(host, err);
+    Error result = terminal_write(host->terminal, S(MODES_OFF), err);
+    if (result != ERR_OK) {
+        return result;
+    }
+    terminal_suspend(host->terminal);
+    return terminal_write(host->terminal, S(MODES_ON), err);
 }
 
 [[nodiscard]] static Error present(Demo *demo, Host *host, Err *err)
@@ -493,28 +496,11 @@ static void terminal_stop(Host *host)
     return result;
 }
 
-// read_events decodes the input that is waiting and handles it. An escape
-// sequence cut short waits a moment for its rest before it counts as keys.
+// read_events handles the input that has arrived.
 static Action read_events(Demo *demo, Host *host)
 {
-    unsigned char bytes[INPUT_BYTES];
-    size_t len = 0;
-    while (len < sizeof bytes && terminal_read_byte(host->terminal, 0, &bytes[len])) {
-        len++;
-    }
-    size_t at = 0;
-    while (at < len) {
-        String rest = { (const char *)bytes + at, len - at };
-        Event event;
-        size_t used;
-        if (!input_decode(rest, false, &event, &used)) {
-            if (len < sizeof bytes && terminal_read_byte(host->terminal, ESCAPE_WAIT_MS, &bytes[len])) {
-                len++;
-                continue;
-            }
-            input_decode(rest, true, &event, &used);
-        }
-        at += used;
+    Event event;
+    while (input_read(&host->reader, host->terminal, &event)) {
         Action action = handle_event(demo, &event);
         if (action != ACTION_NONE) {
             return action;

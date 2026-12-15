@@ -2,7 +2,7 @@
 
 #include "mc/container/pool.h"
 #include "mc/core/arena.h"
-#include "mc/term/screen.h"
+#include "tui/screen.h"
 #include "mc/term/style.h"
 
 // Tui is one retained tree of elements with its focus and modal scope. It

@@ -36,24 +36,8 @@ int label_width(Arena *scratch, String text)
     return width;
 }
 
-// fill_blank blanks a wide glyph that crosses either side of rect whole
-// first, since screen_paint would leave its outer half behind.
 void fill_blank(Screen *screen, Rect rect)
 {
-    if (rect_is_empty(rect)) {
-        return;
-    }
-    int right = rect.x + rect.width - 1;
-    for (int y = rect.y; y < rect.y + rect.height; y++) {
-        const Cell *first = screen_cell(screen, rect.x, y);
-        if (first != nullptr && first->glyph == 0) {
-            screen_glyph(screen, rect.x, y, ' ', TUI_INK, ATTR_DEFAULT_FG);
-        }
-        const Cell *beyond = screen_cell(screen, right + 1, y);
-        if (beyond != nullptr && beyond->glyph == 0) {
-            screen_glyph(screen, right, y, ' ', TUI_INK, ATTR_DEFAULT_FG);
-        }
-    }
     screen_paint_default(screen, rect, TUI_PAPER);
 }
 
@@ -62,22 +46,24 @@ TuiSize canvas_size(const Canvas *canvas)
     return canvas->size;
 }
 
+Screen *canvas_screen(Canvas *canvas)
+{
+    return canvas->screen;
+}
+
 void canvas_fill(Canvas *canvas, Rect rect)
 {
-    Rect on_screen = { canvas->x + rect.x, canvas->y + rect.y, rect.width, rect.height };
-    fill_blank(canvas->screen, rect_intersect(canvas->clip, on_screen));
+    fill_blank(canvas->screen, rect);
 }
 
 void canvas_glyph(Canvas *canvas, int x, int y, uint32_t glyph, uint8_t attrs)
 {
     int width = utf8_codepoint_width(glyph);
-    int column = canvas->x + x;
-    int row = canvas->y + y;
-    if (width == 0 || !rect_contains(canvas->clip, column, row) ||
-        !rect_contains(canvas->clip, column + width - 1, row)) {
+    if (width == 0 || screen_cell(canvas->screen, x, y) == nullptr ||
+        screen_cell(canvas->screen, x + width - 1, y) == nullptr) {
         return;
     }
-    screen_glyph(canvas->screen, column, row, glyph, TUI_INK, (uint8_t)(attrs | ATTR_DEFAULT_FG));
+    screen_glyph(canvas->screen, x, y, glyph, TUI_INK, (uint8_t)(attrs | ATTR_DEFAULT_FG));
 }
 
 int canvas_text(Canvas *canvas, int x, int y, String text, uint8_t attrs)
