@@ -10,8 +10,10 @@ libtui also owns the drawing that full-screen programs share, with or without
 elements: `tui/screen.h`, a grid of cells that writes only what changed, and
 `tui/draw.h`, panels, meters, braille graphs and sparklines. On the tree it
 builds widgets, each an element: a list, hints, a dialog, a toast, a text
-field and a log view. libmc keeps what moves bytes to and from a terminal:
-raw mode, input, colours and escapes.
+field and a log view. `tui/theme.h` ships five themes (tokyo-night, dracula,
+nord, gruvbox, catppuccin), reads theme files and follows one as something
+else rewrites it. libmc keeps what moves bytes to and from a terminal: raw
+mode, input, colours and escapes.
 [POC.md](POC.md) is the design and [PLAN.md](PLAN.md) the implementation plan.
 
 ## Profile
@@ -49,14 +51,19 @@ cc tools/build.c -o nob
 
 ```sh
 out/debug/layers                     # in a terminal of at least 60 x 15
+out/debug/layers --theme FILE        # in the theme file FILE, read again when it changes
 out/debug/layers --snapshot 80x24    # print the screen without a terminal
 ```
 
 Keys: arrows or `j`/`k` move the selection, `/` goes to a sample by number,
-Tab and Shift-Tab move focus, `z` raises card A, `m` moves the meter, `?`
-opens help, Enter or Esc closes it, `q` or Ctrl-C quits and Ctrl-Z suspends.
+Tab and Shift-Tab move focus, `z` raises card A, `m` moves the meter, `t`
+shows the next theme, `?` opens help, Enter or Esc closes it, `q` or Ctrl-C quits and Ctrl-Z suspends.
 With the log focused, the arrows, page up and down, `g` and `G` scroll it.
 
 `--snapshot WxH` takes events after the size: `key:<k>` with `k` one
 character or `up`, `down`, `tab`, `backtab`, `enter` or `esc`;
 `click:<x>,<y>` from zero; and `resize:<w>x<h>`.
+
+A theme file is YAML with every colour of `TuiTheme`, as `"#rrggbb"`, and a
+list of 8 for `accents` and 16 for `ansi`. Other keys are left to the
+application.

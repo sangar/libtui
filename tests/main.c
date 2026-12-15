@@ -5,9 +5,11 @@
 #include <string.h>
 
 #include "mc/core/arena.h"
+#include "mc/platform/platform.h"
 #include "mc/term/layout.h"
 #include "mc/term/progress.h"
 #include "tui/screen.h"
+#include "mc/text/path.h"
 #include "mc/text/str.h"
 #include "mc/text/utf8.h"
 #include "tui/canvas.h"
@@ -20,6 +22,7 @@
 #include "tui/layout.h"
 #include "tui/list.h"
 #include "tui/log.h"
+#include "tui/theme.h"
 #include "tui/toast.h"
 #include "tui/tui.h"
 
@@ -204,6 +207,7 @@ static Workspace workspace_build(Test *test, Fixture *f, Hits *hits)
 #include "test_input.c"
 #include "test_screen.c"
 #include "test_widgets.c"
+#include "test_theme.c"
 
 typedef struct {
     const char *name;
@@ -265,6 +269,10 @@ static const TestCase CASES[] = {
     { "a log view follows, holds and follows again", test_log_follows_and_holds },
     { "a log view filters, marks and finds the search", test_log_search },
     { "a log view shows a placeholder and a cursor", test_log_placeholder_and_cursor },
+    { "a log view shows terminal colours in the theme's", test_log_ansi_in_the_theme },
+    { "every theme reads back from a theme file", test_themes_read_back },
+    { "a theme file needs every colour", test_theme_file_needs_every_colour },
+    { "a followed theme file is read again when it changes", test_theme_file_reloads_when_changed },
 };
 
 int main(void)

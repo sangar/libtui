@@ -201,7 +201,7 @@ static LogBuffer *numbered_log(int count)
 // takes focus, so its border is heavy where no colour shows.
 static Element log_view(Test *test, Fixture *f, LogBuffer *log, TuiLogPosition *position)
 {
-    Element view = tui_log_create(f->ui, (ElementSpec){ .height = tui_cells(5), .border = BORDER_NORMAL }, nullptr);
+    Element view = tui_log_create(f->ui, (ElementSpec){ .height = tui_cells(5), .border = BORDER_NORMAL });
     check(test, element_add(f->root, view, nullptr) == ERR_OK, "add the view");
     tui_log_show(view, log, position);
     frame(f);
@@ -249,6 +249,20 @@ static void test_log_search(Test *test)
     check(test, tui_log_find(view, f.scratch, true) && position.held && position.anchor == 0,
           "finding an older match holds on it");
     check(test, !tui_log_find(view, f.scratch, true), "there is none older");
+    logbuf_destroy(log);
+    fixture_end(&f);
+}
+
+static void test_log_ansi_in_the_theme(Test *test)
+{
+    Fixture f = fixture_in(20, 5, COLOR_DEPTH_TRUE);
+    tui_set_theme(f.ui, &TEST_THEME);
+    LogBuffer *log = logbuf_create(100, 1 << 16);
+    logbuf_write(log, S("\x1b[31mred\x1b[0m\n"));
+    TuiLogPosition position = { 0 };
+    log_view(test, &f, log, &position);
+    check_str(test, row_text(&f, 3), S("│ red              │"), "the newest line at the bottom");
+    check(test, rgb_equal(screen_cell(f.screen, 2, 3)->fg, TEST_THEME.ansi[1]), "red is the theme's");
     logbuf_destroy(log);
     fixture_end(&f);
 }

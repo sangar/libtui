@@ -3,6 +3,7 @@
 // selected and a modal help.
 //
 //     layers                           run in the terminal
+//     layers --theme FILE              run in the theme file at FILE, read again when it changes
 //     layers --snapshot WxH [event…]   print the screen after the events
 //     layers --fail-after FRAMES       fail after writing FRAMES frames
 //
@@ -34,38 +35,25 @@
 #include "tui/list.h"
 #include "tui/log.h"
 #include "tui/screen.h"
+#include "tui/theme.h"
 #include "tui/toast.h"
 #include "tui/tui.h"
 
-enum { SAMPLE_COUNT = 40, LABEL_BYTES = 40, MIN_WIDTH = 60, MIN_HEIGHT = 15, FRAME_MS = 16 };
+enum { SAMPLE_COUNT = 40, LABEL_BYTES = 40, MIN_WIDTH = 60, MIN_HEIGHT = 15, FRAME_MS = 16, THEME_CHECK_MS = 1000 };
 
 // The terminal modes the demo turns on: the alternate screen, a hidden
 // cursor and mouse reports. MODES_OFF turns them off again.
 static const char MODES_ON[] = ANSI_ALT_SCREEN_ON ANSI_CURSOR_HIDE ANSI_MOUSE_ON;
 static const char MODES_OFF[] = ANSI_MOUSE_OFF ANSI_CURSOR_SHOW ANSI_ALT_SCREEN_OFF;
 
-static const char USAGE[] = "usage: layers [--snapshot WxH [event...] | --fail-after FRAMES]\n"
+static const char USAGE[] = "usage: layers [--theme FILE | --snapshot WxH [event...] | --fail-after FRAMES]\n"
                             "events: key:<k> with k one character or up, down, tab, backtab, enter, esc;\n"
                             "        click:<x>,<y> from zero; resize:<w>x<h>\n";
-
-// THEME is Tokyo Night, and READING its colours for low to high readings.
-static const TuiTheme THEME = {
-    .background = { 0x1a, 0x1b, 0x26 },
-    .surface = { 0x24, 0x28, 0x3b },
-    .border = { 0x3b, 0x42, 0x61 },
-    .focus = { 0x7a, 0xa2, 0xf7 },
-    .text = { 0xc0, 0xca, 0xf5 },
-    .muted = { 0x56, 0x5f, 0x89 },
-    .faint = { 0x29, 0x2e, 0x42 },
-    .highlight = { 0xff, 0x9e, 0x64 },
-    .selection = { 0x2e, 0x3c, 0x64 },
-};
-static const Gradient READING = { { 0x9e, 0xce, 0x6a }, { 0xe0, 0xaf, 0x68 }, { 0xf7, 0x76, 0x8e } };
 
 // HINT_TEXT is each hint's key and label.
 static const char *const HINT_TEXT[][2] = {
     { "↑↓", "select" }, { "/", "go to" }, { "tab", "focus" }, { "z", "raise" },
-    { "m", "meter" },   { "?", "help" },  { "q", "quit" },
+    { "m", "meter" },   { "?", "help" },  { "q", "quit" },  { "t", "theme" },
 };
 
 static const char *const HELP_LINES[] = {
@@ -74,6 +62,7 @@ static const char *const HELP_LINES[] = {
     "/              go to a sample by number",
     "z              raise card A above B",
     "m              move the meter",
+    "t              next theme",
     "Enter or Esc   close this help",
     "q or Ctrl-C    quit, Ctrl-Z suspend",
 };
@@ -89,6 +78,9 @@ typedef struct {
 typedef struct {
     Arena *scratch;
     Tui *ui;
+    TuiTheme theme;
+    size_t theme_index;     // the theme t shows next is the one after it
+    TuiThemeFile followed;  // a theme file read again when it changes; no path when none
     Readings readings;
     TuiHint hints_text[countof(HINT_TEXT)];
     Element samples;
@@ -124,17 +116,20 @@ static TuiSize meter_measure(const void *state)
 // selected and the peak.
 static void meter_paint(Canvas *canvas, const void *state)
 {
-    const Readings *readings = state;
+    const Demo *demo = state;
+    const Readings *readings = &demo->readings;
+    const TuiTheme *theme = &demo->theme;
+    Gradient levels = tui_theme_levels(theme);
     TuiSize size = canvas_size(canvas);
     Screen *screen = canvas_screen(canvas);
     char line[32];
     snprintf(line, sizeof line, "reading %3d", readings->value);
-    canvas_text(canvas, 0, 0, S(line), THEME.text, ATTR_BOLD);
-    draw_meter(screen, 0, 1, size.width, (float)readings->value / 100.0f, READING, THEME.faint,
+    canvas_text(canvas, 0, 0, S(line), theme->text, ATTR_BOLD);
+    draw_meter(screen, 0, 1, size.width, (float)readings->value / 100.0f, levels, theme->faint,
                (MeterGlyphs){ .empty = U'·' });
-    draw_graph(screen, (Rect){ 0, 2, size.width, 2 }, &readings->history, 100.0f, READING, false);
+    draw_graph(screen, (Rect){ 0, 2, size.width, 2 }, &readings->history, 100.0f, levels, false);
     snprintf(line, sizeof line, "peak    %3d", readings->peak);
-    canvas_text(canvas, 0, 4, S(line), THEME.muted, 0);
+    canvas_text(canvas, 0, 4, S(line), theme->muted, 0);
 }
 
 // ---- behaviour ----
@@ -144,22 +139,57 @@ static void sample_paint(Canvas *canvas, size_t row, bool selected, const void *
 {
     char line[LABEL_BYTES];
     snprintf(line, sizeof line, "prøve %02zu  %3d", row + 1, reading_of((int)row));
-    canvas_text(canvas, 2, 0, S(line), selected ? THEME.text : THEME.muted, selected ? ATTR_BOLD : 0);
+    const Demo *demo = state;
+    canvas_text(canvas, 2, 0, S(line), selected ? demo->theme.text : demo->theme.muted, selected ? ATTR_BOLD : 0);
 }
 
 // show_position puts the selected sample's number on the samples' border.
 static void show_position(Demo *demo, size_t row)
 {
     snprintf(demo->picked, sizeof demo->picked, "%zu", row + 1);
-    element_set_info(demo->samples, S(demo->picked), tui_rgb(THEME.highlight));
+    element_set_info(demo->samples, S(demo->picked), tui_rgb(demo->theme.highlight));
 }
 
 // outline_meter colours the border of the card that holds the meter.
 static void outline_meter(Demo *demo)
 {
     bool in_a = element_equal(element_parent(demo->meter), demo->card_a);
-    element_set_border_color(demo->card_a, in_a ? tui_rgb(THEME.highlight) : (TuiColor){ 0 });
-    element_set_border_color(demo->card_b, in_a ? (TuiColor){ 0 } : tui_rgb(THEME.highlight));
+    element_set_border_color(demo->card_a, in_a ? tui_rgb(demo->theme.highlight) : (TuiColor){ 0 });
+    element_set_border_color(demo->card_b, in_a ? (TuiColor){ 0 } : tui_rgb(demo->theme.highlight));
+}
+
+// show_theme draws the demo in theme, with the colours it set itself.
+static void show_theme(Demo *demo, const TuiTheme *theme)
+{
+    demo->theme = *theme;
+    tui_set_theme(demo->ui, &demo->theme);
+    show_position(demo, tui_list_selected(demo->samples));
+    outline_meter(demo);
+}
+
+static void next_theme(Demo *demo)
+{
+    demo->theme_index = (demo->theme_index + 1) % tui_theme_count();
+    show_theme(demo, tui_theme_at(demo->theme_index));
+    tui_toast_show(demo->toast, S(tui_theme_name(demo->theme_index)));
+}
+
+// follow_theme reads the followed theme file again when it has changed.
+static void follow_theme(Demo *demo)
+{
+    if (demo->followed.path.len == 0) {
+        return;
+    }
+    TuiTheme theme;
+    bool reloaded;
+    Err err = { 0 };
+    ArenaMark mark = arena_mark(demo->scratch);
+    if (tui_theme_file_reload(demo->scratch, &demo->followed, &theme, &reloaded, nullptr, &err) != ERR_OK) {
+        tui_toast_show(demo->toast, S(err.msg));
+    } else if (reloaded) {
+        show_theme(demo, &theme);
+    }
+    arena_release(mark);
 }
 
 static void sample_changed(Element list, size_t row, void *state)
@@ -235,6 +265,10 @@ static bool workspace_event(Element self, const Event *event, void *state)
         outline_meter(demo);
         return moved == ERR_OK;
     }
+    if (is_char(event, 't')) {
+        next_theme(demo);
+        return true;
+    }
     if (is_char(event, '?')) {
         return tui_present(demo->help, nullptr) == ERR_OK;
     }
@@ -292,8 +326,7 @@ static Element add_card(Element preview, int x, int y, int z, const char *title)
 {
     return attach(preview, (ElementSpec){ .position = TUI_ABSOLUTE, .x = x, .y = y, .z = z, .width = tui_cells(22),
                                           .height = tui_cells(7), .border = BORDER_ROUNDED, .title = S(title),
-                                          .opaque = true, .background = tui_rgb(THEME.surface),
-                                          .focusable = true });
+                                          .opaque = true, .focusable = true });
 }
 
 static Demo *demo_create(Arena *arena, ColorDepth depth)
@@ -301,7 +334,8 @@ static Demo *demo_create(Arena *arena, ColorDepth depth)
     Demo *demo = arena_push(arena, sizeof *demo);
     demo->scratch = arena_create(0);
     demo->ui = tui_create(arena, depth);
-    tui_set_theme(demo->ui, &THEME);
+    demo->theme = *tui_theme_at(0);
+    tui_set_theme(demo->ui, &demo->theme);
     demo->readings = (Readings){ .value = reading_of(0), .peak = reading_of(0) };
     history_push(&demo->readings.history, (float)reading_of(0));
     Element root = tui_root(demo->ui);
@@ -324,8 +358,7 @@ static Demo *demo_create(Arena *arena, ColorDepth depth)
     demo->log = logbuf_create(1000, 1 << 20);
     logbuf_write(demo->log, S("\x1b[1mreadings\x1b[0m as they are selected\n"));
     demo->log_view = tui_log_create(demo->ui, (ElementSpec){ .height = tui_cells(8), .border = BORDER_ROUNDED,
-                                                             .title = S("log") },
-                                    nullptr);
+                                                             .title = S("log") });
     tui_log_show(demo->log_view, demo->log, &demo->position);
     added = element_add(right, demo->log_view, nullptr);
     assert(added == ERR_OK);
@@ -334,7 +367,7 @@ static Demo *demo_create(Arena *arena, ColorDepth depth)
     demo->meter = attach(demo->card_a, (ElementSpec){
         .width = tui_fill(), .height = tui_fit(),
         .ops = { .measure = meter_measure, .paint = meter_paint },
-        .state = &demo->readings, .pass_through = true,
+        .state = demo, .pass_through = true,
     });
     show_position(demo, 0);
     outline_meter(demo);
@@ -617,7 +650,8 @@ static Action read_events(Demo *demo, Host *host)
 {
     Error result = present(demo, host, err);
     while (result == ERR_OK) {
-        TerminalReady ready = terminal_wait(host->terminal, tui_animating(demo->ui) ? FRAME_MS : -1);
+        int wait_ms = tui_animating(demo->ui) ? FRAME_MS : demo->followed.path.len > 0 ? THEME_CHECK_MS : -1;
+        TerminalReady ready = terminal_wait(host->terminal, wait_ms);
         if (ready.woken) {
             return ERR_OK;
         }
@@ -636,12 +670,15 @@ static Action read_events(Demo *demo, Host *host)
             }
             screen_invalidate(host->screen);
         }
+        follow_theme(demo);
         result = present(demo, host, err);
     }
     return result;
 }
 
-static int run_terminal(int fail_after)
+// run_terminal runs the demo in the terminal, in the theme file at theme_path
+// when it is not empty.
+static int run_terminal(int fail_after, String theme_path)
 {
     signals_block();
     Arena *arena = arena_create(0);
@@ -649,7 +686,13 @@ static int run_terminal(int fail_after)
     Demo *demo = demo_create(arena, depth);
     Host host = { .screen = screen_create(depth), .fail_after = fail_after };
     Err err = { 0 };
-    Error result = terminal_start(&host, &err);
+    TuiTheme theme;
+    Error result = theme_path.len > 0 ? tui_theme_load(demo->scratch, theme_path, &theme, &err) : ERR_OK;
+    if (result == ERR_OK) {
+        demo->followed.path = theme_path;
+        follow_theme(demo);
+        result = terminal_start(&host, &err);
+    }
     if (result == ERR_OK) {
         result = run_loop(demo, &host, &err);
     }
@@ -674,6 +717,9 @@ int main(int argc, char **argv)
         fputs(USAGE, stdout);
         return 0;
     }
+    if (argc == 3 && strcmp(argv[1], "--theme") == 0) {
+        return run_terminal(0, S(argv[2]));
+    }
     int fail_after = 0;
     if (argc == 3 && strcmp(argv[1], "--fail-after") == 0) {
         char *end;
@@ -684,5 +730,5 @@ int main(int argc, char **argv)
         fprintf(stderr, "%s", USAGE);
         return 2;
     }
-    return run_terminal(fail_after);
+    return run_terminal(fail_after, S(""));
 }

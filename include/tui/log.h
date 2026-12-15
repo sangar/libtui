@@ -14,12 +14,12 @@ typedef struct TuiLogPosition {
 
 // tui_log_create makes a focusable view of a LogBuffer laid out as spec says.
 // It wraps the lines a column in from each side, in their own colours over
-// the theme's text, with ansi the 16 basic colours, borrowed, or nullptr for
-// xterm's. It shows the newest lines from the bottom up while following, and
+// the theme's text, with the theme's ansi the 16 basic colours, or xterm's
+// without a theme. It shows the newest lines from the bottom up while following, and
 // on a border a thumb for where they are. Focused, it scrolls a line for the
 // arrows, j and k, a page for page up and down, and to the oldest and newest
 // output for home and end, g and G; the wheel scrolls three lines.
-Element tui_log_create(Tui *ui, ElementSpec spec, const Rgb *ansi);
+Element tui_log_create(Tui *ui, ElementSpec spec);
 // tui_log_show shows log from position, both borrowed. The view moves
 // position as it scrolls, and keeps it on a line the buffer holds.
 void tui_log_show(Element view, const LogBuffer *log, TuiLogPosition *position);

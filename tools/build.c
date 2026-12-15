@@ -70,6 +70,7 @@ static const Snapshot SNAPSHOTS[] = {
     { "tests/snapshots/40x10.txt", { "--snapshot", "40x10" } },
     { "tests/snapshots/help.txt", { "--snapshot", "80x24", "key:?" } },
     { "tests/snapshots/finder.txt", { "--snapshot", "80x24", "key:/", "key:1", "key:2" } },
+    { "tests/snapshots/theme.txt", { "--snapshot", "80x24", "key:t" } },
     { "tests/snapshots/acceptance.txt",
       { "--snapshot", "80x24", "key:j", "key:j", "key:down", "click:40,6", "key:z", "click:40,6", "key:z", "key:m",
         "key:?", "key:tab", "resize:60x15", "resize:40x10", "resize:80x24", "key:esc" } },
