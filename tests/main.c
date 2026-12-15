@@ -61,14 +61,19 @@ typedef struct {
     Screen *screen;
 } Fixture;
 
-static Fixture fixture_start(int width, int height)
+static Fixture fixture_in(int width, int height, ColorDepth depth)
 {
     Fixture f = { .arena = arena_create(0), .scratch = arena_create(0) };
-    f.ui = tui_create(f.arena, COLOR_DEPTH_NONE);
+    f.ui = tui_create(f.arena, depth);
     f.root = tui_root(f.ui);
-    f.screen = screen_create(COLOR_DEPTH_NONE);
+    f.screen = screen_create(depth);
     screen_resize(f.screen, width, height);
     return f;
+}
+
+static Fixture fixture_start(int width, int height)
+{
+    return fixture_in(width, height, COLOR_DEPTH_NONE);
 }
 
 static void fixture_end(Fixture *f)
@@ -219,6 +224,9 @@ static const TestCase CASES[] = {
     { "an identical render writes nothing", test_identical_render },
     { "the backdrop dims without colours", test_backdrop_dims },
     { "a paint callback draws on the screen in its own coordinates", test_screen_in_a_paint_callback },
+    { "elements draw in the theme", test_theme_colours },
+    { "focus without a colour is a heavy border", test_heavy_focus },
+    { "the backdrop shades in colour", test_backdrop_shades },
     { "clicks follow z", test_clicks_follow_z },
     { "z leaves focus and Tab order", test_z_leaves_focus },
     { "a modal holds input and restores focus", test_modal },

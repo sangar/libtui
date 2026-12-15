@@ -29,6 +29,10 @@ Length tui_fill(void)
     return (Length){ .kind = LENGTH_FILL };
 }
 
+TuiColor tui_rgb(Rgb rgb)
+{
+    return (TuiColor){ true, rgb };
+}
 
 int node_inset(const Node *node)
 {
