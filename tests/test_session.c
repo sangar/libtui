@@ -227,7 +227,15 @@ static int session_child(const char *mode)
     blocked_signals(&before);
     Err err = { 0 };
     TuiSessionModes modes = { .mouse = true, .paste = true };
-    Error opened = child_is(&child, "depth") ? env_set(S("COLORTERM"), S("truecolor"), &err) : ERR_OK;
+    Error opened = ERR_OK;
+    if (child_is(&child, "depth")) {
+        env_unset(S("NO_COLOR"));
+        env_unset(S("FORCE_COLOR"));
+        opened = env_set(S("TERM"), S("xterm-256color"), &err);
+        if (opened == ERR_OK) {
+            opened = env_set(S("COLORTERM"), S("truecolor"), &err);
+        }
+    }
     if (opened == ERR_OK) {
         opened = tui_session_open(child.arena, modes, &child.session, &err);
     }
