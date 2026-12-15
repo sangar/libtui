@@ -134,3 +134,25 @@ static void test_dialog(Test *test)
           "Escape dismisses it and focus goes back");
     fixture_end(&f);
 }
+
+static void test_toast(Test *test)
+{
+    Fixture f = fixture_in(30, 6, COLOR_DEPTH_TRUE);
+    tui_set_theme(f.ui, &TEST_THEME);
+    Element toast = tui_toast_create(f.ui);
+    check(test, element_add(f.root, toast, nullptr) == ERR_OK, "add the toast");
+    tui_set_time(f.ui, 5000);
+    tui_toast_show(toast, S("saved"));
+    frame(&f);
+    check(test, glyph_at(&f, 22, 4) == 's' && tui_animating(f.ui), "it shows at the bottom right, animating");
+    check(test, rgb_equal(screen_cell(f.screen, 22, 4)->bg, TEST_THEME.background), "it starts as the background");
+    tui_set_time(f.ui, 6000);
+    check(test, frame(&f), "time moves it on");
+    check(test, rgb_equal(screen_cell(f.screen, 22, 4)->bg, TEST_THEME.surface), "then stands on the surface");
+    tui_set_time(f.ui, 5000 + TUI_TOAST_MS);
+    frame(&f);
+    check(test, glyph_at(&f, 22, 4) == ' ' && !tui_animating(f.ui), "and leaves");
+    tui_set_time(f.ui, 9000);
+    check(test, !frame(&f), "nothing changes with time after");
+    fixture_end(&f);
+}

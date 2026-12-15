@@ -41,6 +41,8 @@ struct Tui {
     size_t order_capacity;
     TuiTheme theme;
     bool themed;
+    int64_t now_ms;
+    bool animating; // the last painted frame showed something that changes with time
     Element focus;
     Element scope;       // the presented modal, or none
     Element saved_focus; // focus before the modal

@@ -48,6 +48,12 @@ typedef struct TuiTheme {
 // elements' own colours do not show and focus shows as a heavy border, as it
 // does at COLOR_DEPTH_NONE.
 void tui_set_theme(Tui *ui, const TuiTheme *theme);
+// tui_set_time gives the UI the time animated elements show, in milliseconds
+// from any fixed start; what changes with it paints again at the next frame.
+void tui_set_time(Tui *ui, int64_t now_ms);
+// tui_animating reports whether the last painted frame showed something that
+// changes with time, so the host should set the time and frame again soon.
+bool tui_animating(const Tui *ui);
 // tui_root is the root, a column that fills the screen.
 Element tui_root(const Tui *ui);
 

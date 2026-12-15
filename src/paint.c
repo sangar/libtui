@@ -222,6 +222,7 @@ bool tui_frame(Tui *ui, Arena *scratch, Screen *screen)
     if (ui->pending == WORK_NONE) {
         return false;
     }
+    ui->animating = false;
     fill_blank(ui, screen, (Rect){ 0, 0, size.width, size.height }, (TuiColor){ 0 });
     for (size_t i = 0; i < ui->order_count; i++) {
         paint_element(ui, scratch, screen, ui->order[i]);

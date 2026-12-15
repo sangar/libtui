@@ -31,9 +31,10 @@
 #include "tui/layout.h"
 #include "tui/list.h"
 #include "tui/screen.h"
+#include "tui/toast.h"
 #include "tui/tui.h"
 
-enum { SAMPLE_COUNT = 40, LABEL_BYTES = 40, MIN_WIDTH = 60, MIN_HEIGHT = 15 };
+enum { SAMPLE_COUNT = 40, LABEL_BYTES = 40, MIN_WIDTH = 60, MIN_HEIGHT = 15, FRAME_MS = 16 };
 
 // The terminal modes the demo turns on: the alternate screen, a hidden
 // cursor and mouse reports. MODES_OFF turns them off again.
@@ -90,6 +91,7 @@ typedef struct {
     Element card_b;
     Element meter;
     Element help;
+    Element toast;
 } Demo;
 
 typedef enum { ACTION_NONE, ACTION_QUIT, ACTION_SUSPEND } Action;
@@ -151,12 +153,15 @@ static bool workspace_event(Element self, const Event *event, void *state)
 {
     Demo *demo = state;
     if (is_char(event, 'z')) {
-        element_set_z(demo->card_a, element_z(demo->card_a) == 2 ? 0 : 2);
+        bool raise = element_z(demo->card_a) != 2;
+        element_set_z(demo->card_a, raise ? 2 : 0);
+        tui_toast_show(demo->toast, S(raise ? "card A on top" : "card B on top"));
         return true;
     }
     if (is_char(event, 'm')) {
-        Element to = element_equal(element_parent(demo->meter), demo->card_a) ? demo->card_b : demo->card_a;
-        return element_add(to, demo->meter, nullptr) == ERR_OK;
+        bool to_b = element_equal(element_parent(demo->meter), demo->card_a);
+        tui_toast_show(demo->toast, S(to_b ? "meter moved to card B" : "meter moved to card A"));
+        return element_add(to_b ? demo->card_b : demo->card_a, demo->meter, nullptr) == ERR_OK;
     }
     if (is_char(event, '?')) {
         return tui_present(demo->help, nullptr) == ERR_OK;
@@ -233,6 +238,9 @@ static Demo *demo_create(Arena *arena, ColorDepth depth)
                                     (TuiListSpec){ .count = SAMPLE_COUNT, .paint_row = sample_paint,
                                                    .changed = sample_changed, .state = demo });
     Error added = element_add(workspace, demo->samples, nullptr);
+    assert(added == ERR_OK);
+    demo->toast = tui_toast_create(demo->ui);
+    added = element_add(workspace, demo->toast, nullptr);
     assert(added == ERR_OK);
     Element preview = attach(workspace, (ElementSpec){ .border = BORDER_ROUNDED, .title = S("preview"),
                                                        .info = S("z raise · m move") });
@@ -480,6 +488,7 @@ static void terminal_stop(Host *host)
 
 [[nodiscard]] static Error present(Demo *demo, Host *host, Err *err)
 {
+    tui_set_time(demo->ui, clock_monotonic_ns() / 1000000);
     draw(demo, host->screen);
     ArenaMark mark = arena_mark(demo->scratch);
     StringBuilder out = str_builder_create(demo->scratch, 16384);
@@ -513,7 +522,7 @@ static Action read_events(Demo *demo, Host *host)
 {
     Error result = present(demo, host, err);
     while (result == ERR_OK) {
-        TerminalReady ready = terminal_wait(host->terminal, -1);
+        TerminalReady ready = terminal_wait(host->terminal, tui_animating(demo->ui) ? FRAME_MS : -1);
         if (ready.woken) {
             return ERR_OK;
         }

@@ -18,6 +18,7 @@
 #include "tui/input.h"
 #include "tui/layout.h"
 #include "tui/list.h"
+#include "tui/toast.h"
 #include "tui/tui.h"
 
 typedef struct {
@@ -256,6 +257,7 @@ static const TestCase CASES[] = {
     { "a list takes clicks and the wheel", test_list_pointer },
     { "hints that do not fit are left out from the end", test_hints_drop_from_the_end },
     { "a dialog shades the screen, takes focus and leaves on Escape", test_dialog },
+    { "a toast fades in, shows and leaves with time", test_toast },
 };
 
 int main(void)
