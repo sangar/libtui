@@ -26,10 +26,11 @@ typedef struct Element {
 // depth is the screen's: at COLOR_DEPTH_NONE a backdrop dims instead of fading.
 Tui *tui_create(Arena *arena, ColorDepth depth);
 // TuiTheme is the colours libtui draws elements in: the screen and opaque
-// elements on background, labels and titles in text, info in muted, and
-// borders in border, lit toward focus and brighter on the focused element.
-// surface, faint, highlight and selection are for the application and the
-// widgets: overlays, empty meters, keys in hints and the selected row.
+// elements on background, or on surface inside the presented modal, labels
+// and titles in text, info in muted, and borders in border, lit toward focus
+// and brighter on the focused element. faint, highlight and selection are for
+// the application and the widgets: empty meters, keys in hints and the
+// selected row.
 typedef struct TuiTheme {
     Rgb background;
     Rgb surface;

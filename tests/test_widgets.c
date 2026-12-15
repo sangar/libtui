@@ -100,3 +100,37 @@ static void test_hints_drop_from_the_end(Test *test)
     check_str(test, row_text(&f, 0), S("c three         "), "other hints replace them");
     fixture_end(&f);
 }
+
+static bool take_x(Element dialog, const Event *event, void *state)
+{
+    unsigned *taken = state;
+    bool x = event->key == KEY_CHAR && event->codepoint == 'x';
+    *taken += x ? 1 : 0;
+    return x;
+}
+
+static void test_dialog(Test *test)
+{
+    Fixture f = fixture_in(20, 9, COLOR_DEPTH_TRUE);
+    tui_set_theme(f.ui, &TEST_THEME);
+    Element before = add(test, f.root, (ElementSpec){ .height = tui_cells(1), .focusable = true });
+    unsigned taken = 0;
+    Element dialog = tui_dialog_create(f.ui, (TuiDialogSpec){ .title = S("d"), .width = tui_cells(8),
+                                                              .height = tui_cells(5), .shade = 0.5,
+                                                              .event = take_x, .state = &taken });
+    check(test, element_add(f.root, dialog, nullptr) == ERR_OK, "add the dialog");
+    check(test, tui_present(dialog, nullptr) == ERR_OK, "present it");
+    frame(&f);
+    check(test, rgb_equal(screen_cell(f.screen, 0, 8)->bg, rgb_scale(TEST_THEME.background, 0.5)),
+          "the backdrop shades what lies under it");
+    check(test, rgb_equal(screen_cell(f.screen, 8, 4)->bg, TEST_THEME.surface), "the panel is on the surface");
+    check(test, element_equal(tui_focused(f.ui), tui_dialog_panel(dialog)) && glyph_at(&f, 6, 2) == U'╭' &&
+                    rgb_equal(fg_at(&f, 6, 2), TEST_THEME.focus),
+          "the panel has focus and shows it");
+    tui_dispatch(f.ui, f.scratch, &(Event){ .key = KEY_CHAR, .codepoint = 'x', .base = 'x' });
+    check(test, taken == 1 && element_is_live(tui_presented(f.ui)), "its event hears keys first");
+    tui_dispatch(f.ui, f.scratch, &(Event){ .key = KEY_ESCAPE });
+    check(test, !element_is_live(tui_presented(f.ui)) && element_equal(tui_focused(f.ui), before),
+          "Escape dismisses it and focus goes back");
+    fixture_end(&f);
+}

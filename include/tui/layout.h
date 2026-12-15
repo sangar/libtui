@@ -60,7 +60,8 @@ typedef struct ElementOps {
 // that much; at COLOR_DEPTH_NONE either dims them instead. text is a
 // one-line label, and title and info go on the top border as draw_panel puts
 // them, all three borrowed: keep them alive while the element shows them.
-// background is an opaque element's, and border_color its border's. state is
+// background is an opaque element's, the theme's by default, and
+// border_color its border's. state is
 // borrowed too.
 typedef struct ElementSpec {
     Flow flow;

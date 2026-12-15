@@ -133,14 +133,24 @@ static void draw_border(Screen *screen, Element element)
     screen_view_reset(screen);
 }
 
+// own_background is what opaque element fills with: its own background, or
+// the theme's surface inside the presented modal and its background elsewhere.
+static TuiColor own_background(const Tui *ui, Element element)
+{
+    const ElementSpec *spec = &node_of(element)->spec;
+    if (spec->background.set || !ui->themed || !element_is_live(ui->scope) || !element_within(element, ui->scope)) {
+        return spec->background;
+    }
+    return tui_rgb(ui->theme.surface);
+}
+
 // background_under is the background element paints over: that of the
 // nearest opaque element from it up, or the theme's.
-static TuiColor background_under(Element element)
+static TuiColor background_under(const Tui *ui, Element element)
 {
     for (Element at = element; element_is_live(at); at = node_of(at)->parent) {
-        const ElementSpec *spec = &node_of(at)->spec;
-        if (spec->opaque) {
-            return spec->background;
+        if (node_of(at)->spec.opaque) {
+            return own_background(ui, at);
         }
     }
     return (TuiColor){ 0 };
@@ -174,7 +184,7 @@ static void paint_element(const Tui *ui, Arena *scratch, Screen *screen, Element
         backdrop(ui, screen, node->clip, spec);
     }
     if (spec->opaque) {
-        fill_blank(ui, screen, node->clip, spec->background);
+        fill_blank(ui, screen, node->clip, own_background(ui, element));
     }
     if (spec->border != BORDER_NONE) {
         draw_border(screen, element);
@@ -188,7 +198,7 @@ static void paint_element(const Tui *ui, Arena *scratch, Screen *screen, Element
         return;
     }
     Canvas canvas = { .screen = screen, .scratch = scratch, .element = element, .area = node->viewport,
-                      .clip = clip, .background = background_under(element) };
+                      .clip = clip, .background = background_under(ui, element) };
     canvas_enter(&canvas);
     if (spec->text.len > 0) {
         Brush brush = tui_brush(ui, ui->theme.text);

@@ -23,6 +23,7 @@
 #include "mc/text/str.h"
 #include "mc/text/utf8.h"
 #include "tui/canvas.h"
+#include "tui/dialog.h"
 #include "tui/draw.h"
 #include "tui/element.h"
 #include "tui/hints.h"
@@ -163,10 +164,10 @@ static bool workspace_event(Element self, const Event *event, void *state)
     return false;
 }
 
-static bool help_event(Element self, const Event *event, void *state)
+static bool help_event(Element dialog, const Event *event, void *state)
 {
-    if (event->key == KEY_ESCAPE || event->key == KEY_ENTER) {
-        tui_dismiss(self.owner);
+    if (event->key == KEY_ENTER) {
+        tui_dismiss(dialog.owner);
         return true;
     }
     return false;
@@ -251,14 +252,11 @@ static Demo *demo_create(Arena *arena, ColorDepth depth)
     added = element_add(root, hints, nullptr);
     assert(added == ERR_OK);
 
-    demo->help = attach(root, (ElementSpec){ .position = TUI_ABSOLUTE, .hidden = true, .shade = 0.4,
-                                             .ops = { .event = help_event } });
-    Element dialog = attach(demo->help, (ElementSpec){ .position = TUI_ABSOLUTE, .align_x = ALIGN_CENTER,
-                                                       .align_y = ALIGN_CENTER, .width = tui_fit(),
-                                                       .height = tui_fit(), .border = BORDER_ROUNDED,
-                                                       .title = S("help"), .padding = 1, .opaque = true,
-                                                       .background = tui_rgb(THEME.surface),
-                                                       .border_color = tui_rgb(THEME.focus) });
+    demo->help = tui_dialog_create(demo->ui, (TuiDialogSpec){ .title = S("help"), .width = tui_fit(),
+                                                              .height = tui_fit(), .event = help_event });
+    added = element_add(root, demo->help, nullptr);
+    assert(added == ERR_OK);
+    Element dialog = tui_dialog_panel(demo->help);
     for (size_t i = 0; i < countof(HELP_LINES); i++) {
         attach(dialog, (ElementSpec){ .height = tui_fit(), .text = S(HELP_LINES[i]) });
     }

@@ -11,6 +11,7 @@
 #include "mc/text/str.h"
 #include "mc/text/utf8.h"
 #include "tui/canvas.h"
+#include "tui/dialog.h"
 #include "tui/draw.h"
 #include "tui/element.h"
 #include "tui/hints.h"
@@ -254,6 +255,7 @@ static const TestCase CASES[] = {
     { "a list moves its selection with keys and keeps it in view", test_list_keys },
     { "a list takes clicks and the wheel", test_list_pointer },
     { "hints that do not fit are left out from the end", test_hints_drop_from_the_end },
+    { "a dialog shades the screen, takes focus and leaves on Escape", test_dialog },
 };
 
 int main(void)
