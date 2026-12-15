@@ -1,7 +1,7 @@
 ┏┫ samples ┣━━━━━━━━━┓╭┤ preview ├────┤ z raise · m move ├─╮
-┃> prøve 01   11     ┃│                                    │
-┃  prøve 02   48     ┃│  ╭┤ Card A ├──────────╮            │
-┃  prøve 03   85     ┃│  │reading  11         │            │
+┃> prøve 01   11     █│                                    │
+┃  prøve 02   48     █│  ╭┤ Card A ├──────────╮            │
+┃  prøve 03   85     █│  │reading  11         │            │
 ┃  prøve 04   22     ┃│  │■■··················│            │
 ┃  prøve 05   59     ┃│  │           ╭┤ Card B ├──────────╮│
 ┃  prøve 06   96     ┃│  │           │                    ││

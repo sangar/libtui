@@ -220,6 +220,7 @@ static const TestCase CASES[] = {
     { "z stays inside its stacking context", test_z_inside_context },
     { "removing an overlay reveals the card", test_overlay_removal },
     { "a scrolled list invents no border", test_scrolled_list_border },
+    { "a scroller shows a thumb while its content overflows", test_scroller_thumb },
     { "text and wide glyphs at overlay edges", test_text_at_overlay_edges },
     { "an identical render writes nothing", test_identical_render },
     { "the backdrop dims without colours", test_backdrop_dims },

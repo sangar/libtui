@@ -12,6 +12,11 @@ static bool is_control(uint32_t codepoint)
     return codepoint < 0x20 || (codepoint >= 0x7f && codepoint < 0xa0);
 }
 
+Brush tui_brush(const Tui *ui, Rgb color)
+{
+    return ui->themed ? (Brush){ color, 0 } : (Brush){ TUI_INK, ATTR_DEFAULT_FG };
+}
+
 bool label_is_valid(String text)
 {
     if (!utf8_is_valid(text)) {

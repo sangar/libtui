@@ -65,6 +65,19 @@ void screen_view_reset(Screen *screen);
 extern const Rgb TUI_INK;
 extern const Rgb TUI_PAPER;
 
+// Brush is a colour to draw in with the attributes it needs.
+typedef struct Brush {
+    Rgb fg;
+    uint8_t attrs;
+} Brush;
+
+// tui_brush is color, one of the theme's, or without a theme the terminal's own
+// foreground.
+Brush tui_brush(const Tui *ui, Rgb color);
+// draw_thumb puts a scrollbar thumb on the right border of element, where it
+// shows, for a view of visible items out of total starting at first.
+void draw_thumb(Screen *screen, Element element, size_t first, size_t visible, size_t total);
+
 // node_of is the element's node, or nullptr for a stale or zero handle. It
 // is valid until the next element_create.
 Node *node_of(Element element);
