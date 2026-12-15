@@ -72,10 +72,6 @@ bool element_within(Element element, Element ancestor);
 // tui_scope is the presented modal, or the root.
 Element tui_scope(const Tui *ui);
 
-Rect rect_intersect(Rect a, Rect b);
-Rect rect_inset(Rect rect, int cells);
-bool rect_is_empty(Rect rect);
-
 // label_is_valid reports whether text can be a label: UTF-8 without controls.
 bool label_is_valid(String text);
 // label_width is the width of text in NFC.

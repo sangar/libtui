@@ -29,25 +29,6 @@ Length tui_fill(void)
     return (Length){ .kind = LENGTH_FILL };
 }
 
-Rect rect_intersect(Rect a, Rect b)
-{
-    int x = max_int(a.x, b.x);
-    int y = max_int(a.y, b.y);
-    int right = min_int(a.x + a.width, b.x + b.width);
-    int bottom = min_int(a.y + a.height, b.y + b.height);
-    return (Rect){ x, y, max_int(right - x, 0), max_int(bottom - y, 0) };
-}
-
-Rect rect_inset(Rect rect, int cells)
-{
-    return (Rect){ rect.x + cells, rect.y + cells, max_int(rect.width - 2 * cells, 0),
-                   max_int(rect.height - 2 * cells, 0) };
-}
-
-bool rect_is_empty(Rect rect)
-{
-    return rect.width <= 0 || rect.height <= 0;
-}
 
 int node_inset(const Node *node)
 {

@@ -18,7 +18,6 @@
 #include "mc/platform/terminal.h"
 #include "mc/term/ansi.h"
 #include "mc/term/input.h"
-#include "mc/term/screen.h"
 #include "mc/term/style.h"
 #include "mc/text/str.h"
 #include "mc/text/utf8.h"
@@ -26,6 +25,7 @@
 #include "tui/element.h"
 #include "tui/input.h"
 #include "tui/layout.h"
+#include "tui/screen.h"
 #include "tui/tui.h"
 
 enum { SAMPLE_COUNT = 40, LABEL_BYTES = 40, MIN_WIDTH = 60, MIN_HEIGHT = 15 };

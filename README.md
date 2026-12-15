@@ -3,8 +3,13 @@
 A proof of concept of a retained-mode terminal UI library on top of
 [libmc](https://github.com/sangar/libmc). An application builds a tree of
 elements once, keeps handles to the ones it changes, and feeds decoded input
-to the tree. libtui measures and arranges the tree, composites it into a libmc
+to the tree. libtui measures and arranges the tree, composites it into a
 `Screen`, and routes input by the same geometry and stacking order.
+
+libtui also owns the drawing that full-screen programs share, with or without
+elements: `tui/screen.h`, a grid of cells that writes only what changed, and
+`tui/draw.h`, panels, meters, braille graphs and sparklines. libmc keeps what
+moves bytes to and from a terminal: raw mode, input, colours and escapes.
 [POC.md](POC.md) is the design and [PLAN.md](PLAN.md) the implementation plan.
 
 ## Profile
