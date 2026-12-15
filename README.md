@@ -8,8 +8,10 @@ to the tree. libtui measures and arranges the tree, composites it into a
 
 libtui also owns the drawing that full-screen programs share, with or without
 elements: `tui/screen.h`, a grid of cells that writes only what changed, and
-`tui/draw.h`, panels, meters, braille graphs and sparklines. libmc keeps what
-moves bytes to and from a terminal: raw mode, input, colours and escapes.
+`tui/draw.h`, panels, meters, braille graphs and sparklines. On the tree it
+builds widgets, each an element: a list, hints, a dialog, a toast, a text
+field and a log view. libmc keeps what moves bytes to and from a terminal:
+raw mode, input, colours and escapes.
 [POC.md](POC.md) is the design and [PLAN.md](PLAN.md) the implementation plan.
 
 ## Profile
@@ -50,9 +52,10 @@ out/debug/layers                     # in a terminal of at least 60 x 15
 out/debug/layers --snapshot 80x24    # print the screen without a terminal
 ```
 
-Keys: arrows or `j`/`k` move the selection, Tab and Shift-Tab move focus, `z`
-raises card A, `m` moves the meter, `?` opens help, Enter or Esc closes it,
-`q` or Ctrl-C quits and Ctrl-Z suspends.
+Keys: arrows or `j`/`k` move the selection, `/` goes to a sample by number,
+Tab and Shift-Tab move focus, `z` raises card A, `m` moves the meter, `?`
+opens help, Enter or Esc closes it, `q` or Ctrl-C quits and Ctrl-Z suspends.
+With the log focused, the arrows, page up and down, `g` and `G` scroll it.
 
 `--snapshot WxH` takes events after the size: `key:<k>` with `k` one
 character or `up`, `down`, `tab`, `backtab`, `enter` or `esc`;

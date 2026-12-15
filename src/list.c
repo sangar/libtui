@@ -68,28 +68,18 @@ static void user_moves(Element list, ListState *state, size_t row)
     }
 }
 
-static bool is_char(const Event *event, uint32_t codepoint)
-{
-    return event->key == KEY_CHAR && !event->ctrl && !event->alt && event->codepoint == codepoint;
-}
-
-static bool is_ctrl(const Event *event, uint32_t codepoint)
-{
-    return event->key == KEY_CHAR && event->ctrl && event->codepoint == codepoint;
-}
-
 // key_target stores the row key moves the selection to, as list_handle
 // would, and reports whether key is one of the list's.
 static bool key_target(const Event *event, size_t selected, size_t rows, size_t *row)
 {
     size_t page = rows > 1 ? rows - 1 : 1;
-    if (event->key == KEY_UP || is_char(event, 'k') || is_ctrl(event, 'p')) {
+    if (event->key == KEY_UP || key_is_char(event, 'k') || key_is_ctrl(event, 'p')) {
         *row = selected > 0 ? selected - 1 : 0;
-    } else if (event->key == KEY_DOWN || is_char(event, 'j') || is_ctrl(event, 'n')) {
+    } else if (event->key == KEY_DOWN || key_is_char(event, 'j') || key_is_ctrl(event, 'n')) {
         *row = selected + 1;
-    } else if (event->key == KEY_HOME || is_char(event, 'g')) {
+    } else if (event->key == KEY_HOME || key_is_char(event, 'g')) {
         *row = 0;
-    } else if (event->key == KEY_END || is_char(event, 'G')) {
+    } else if (event->key == KEY_END || key_is_char(event, 'G')) {
         *row = SIZE_MAX;
     } else if (event->key == KEY_PAGE_UP) {
         *row = selected > page ? selected - page : 0;

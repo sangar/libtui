@@ -19,6 +19,7 @@
 #include "tui/input.h"
 #include "tui/layout.h"
 #include "tui/list.h"
+#include "tui/log.h"
 #include "tui/toast.h"
 #include "tui/tui.h"
 
@@ -260,6 +261,9 @@ static const TestCase CASES[] = {
     { "a dialog shades the screen, takes focus and leaves on Escape", test_dialog },
     { "a toast fades in, shows and leaves with time", test_toast },
     { "a field takes typing, pastes and Backspace", test_field },
+    { "a log view follows, holds and follows again", test_log_follows_and_holds },
+    { "a log view filters, marks and finds the search", test_log_search },
+    { "a log view shows a placeholder and a cursor", test_log_placeholder_and_cursor },
 };
 
 int main(void)

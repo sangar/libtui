@@ -1,5 +1,6 @@
 // layers is libtui's acceptance demo: a list of readings beside two
-// overlapping cards, a meter that moves between them and a modal help.
+// overlapping cards, a meter that moves between them, a log of the readings
+// selected and a modal help.
 //
 //     layers                           run in the terminal
 //     layers --snapshot WxH [event…]   print the screen after the events
@@ -31,6 +32,7 @@
 #include "tui/input.h"
 #include "tui/layout.h"
 #include "tui/list.h"
+#include "tui/log.h"
 #include "tui/screen.h"
 #include "tui/toast.h"
 #include "tui/tui.h"
@@ -98,6 +100,9 @@ typedef struct {
     Element hints;
     Element finder; // "go to" and its field, in place of the hints
     Element field;
+    LogBuffer *log;
+    TuiLogPosition position;
+    Element log_view;
 } Demo;
 
 typedef enum { ACTION_NONE, ACTION_QUIT, ACTION_SUSPEND } Action;
@@ -144,6 +149,10 @@ static void sample_paint(Canvas *canvas, size_t row, bool selected, const void *
 static void sample_changed(Element list, size_t row, void *state)
 {
     Demo *demo = state;
+    char line[80];
+    snprintf(line, sizeof line, "\x1b[36mprøve %02zu\x1b[0m reads %d\n", row + 1, reading_of((int)row));
+    logbuf_write(demo->log, S(line));
+    element_invalidate(demo->log_view, WORK_PAINT);
     demo->readings.value = reading_of((int)row);
     demo->readings.peak = demo->readings.value > demo->readings.peak ? demo->readings.value : demo->readings.peak;
     history_push(&demo->readings.history, (float)demo->readings.value);
@@ -161,8 +170,16 @@ static void show_finder(Demo *demo, bool shown)
     element_set_hidden(demo->hints, shown);
     element_set_hidden(demo->finder, !shown);
     tui_field_set_text(demo->field, S(""));
+    tui_log_search(demo->log_view, S(""), false);
     Error focused = element_focus(shown ? demo->field : demo->samples, nullptr);
     assert(focused == ERR_OK);
+}
+
+// finder_changed marks what is typed in the log.
+static void finder_changed(Element field, String text, void *state)
+{
+    Demo *demo = state;
+    tui_log_search(demo->log_view, text, false);
 }
 
 // finder_event goes to the sample typed on Enter, and closes the finder on
@@ -282,8 +299,17 @@ static Demo *demo_create(Arena *arena, ColorDepth depth)
     demo->toast = tui_toast_create(demo->ui);
     added = element_add(workspace, demo->toast, nullptr);
     assert(added == ERR_OK);
-    Element preview = attach(workspace, (ElementSpec){ .border = BORDER_ROUNDED, .title = S("preview"),
-                                                       .info = S("z raise · m move") });
+    Element right = attach(workspace, (ElementSpec){ 0 });
+    Element preview = attach(right, (ElementSpec){ .border = BORDER_ROUNDED, .title = S("preview"),
+                                                   .info = S("z raise · m move") });
+    demo->log = logbuf_create(1000, 1 << 20);
+    logbuf_write(demo->log, S("\x1b[1mreadings\x1b[0m as they are selected\n"));
+    demo->log_view = tui_log_create(demo->ui, (ElementSpec){ .height = tui_cells(8), .border = BORDER_ROUNDED,
+                                                             .title = S("log") },
+                                    nullptr);
+    tui_log_show(demo->log_view, demo->log, &demo->position);
+    added = element_add(right, demo->log_view, nullptr);
+    assert(added == ERR_OK);
     demo->card_a = add_card(preview, 2, 1, 0, "Card A");
     demo->card_b = add_card(preview, 14, 4, 1, "Card B");
     demo->meter = attach(demo->card_a, (ElementSpec){
@@ -303,7 +329,7 @@ static Demo *demo_create(Arena *arena, ColorDepth depth)
     demo->finder = attach(footer, (ElementSpec){ .flow = FLOW_ROW, .height = tui_fit(), .hidden = true,
                                                  .ops = { .event = finder_event }, .state = demo });
     attach(demo->finder, (ElementSpec){ .width = tui_fit(), .height = tui_fit(), .text = S("go to sample ") });
-    demo->field = tui_field_create(demo->ui, (ElementSpec){ .height = tui_fit() }, (TuiFieldSpec){ .capacity = 4 });
+    demo->field = tui_field_create(demo->ui, (ElementSpec){ .height = tui_fit() }, (TuiFieldSpec){ .capacity = 4, .changed = finder_changed, .state = demo });
     added = element_add(demo->finder, demo->field, nullptr);
     assert(added == ERR_OK);
 
@@ -467,6 +493,7 @@ static int run_snapshot(int argc, char **argv)
         print_screen(screen, demo->scratch);
     }
     screen_destroy(screen);
+    logbuf_destroy(demo->log);
     arena_destroy(demo->scratch);
     arena_destroy(arena);
     return status;
@@ -607,6 +634,7 @@ static int run_terminal(int fail_after)
     }
     terminal_stop(&host);
     screen_destroy(host.screen);
+    logbuf_destroy(demo->log);
     arena_destroy(demo->scratch);
     arena_destroy(arena);
     if (result != ERR_OK) {

@@ -4,6 +4,16 @@
 
 static const Element NONE = { 0 };
 
+bool key_is_char(const Event *event, uint32_t codepoint)
+{
+    return event->key == KEY_CHAR && !event->ctrl && !event->alt && event->codepoint == codepoint;
+}
+
+bool key_is_ctrl(const Event *event, uint32_t codepoint)
+{
+    return event->key == KEY_CHAR && event->ctrl && event->codepoint == codepoint;
+}
+
 // deliver offers event to target, then to each ancestor up to scope, until a
 // callback consumes it. The path is fixed first, so a callback that changes
 // the tree does not change who is asked next; an element it destroys is skipped.

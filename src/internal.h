@@ -101,6 +101,11 @@ bool element_within(Element element, Element ancestor);
 // tui_scope is the presented modal, or the root.
 Element tui_scope(const Tui *ui);
 
+// key_is_char and key_is_ctrl report whether event is codepoint typed alone,
+// or with Ctrl.
+bool key_is_char(const Event *event, uint32_t codepoint);
+bool key_is_ctrl(const Event *event, uint32_t codepoint);
+
 // label_is_valid reports whether text can be a label: UTF-8 without controls.
 bool label_is_valid(String text);
 // label_width is the width of text in NFC.

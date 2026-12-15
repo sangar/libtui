@@ -184,3 +184,89 @@ static void test_field(Test *test)
     check(test, !tui_dispatch(f.ui, f.scratch, &(Event){ .key = KEY_ENTER }), "Enter goes on");
     fixture_end(&f);
 }
+
+// numbered_log is a buffer of count lines, "line 0" on.
+static LogBuffer *numbered_log(int count)
+{
+    LogBuffer *log = logbuf_create(100, 1 << 16);
+    for (int i = 0; i < count; i++) {
+        char line[16];
+        snprintf(line, sizeof line, "line %d\n", i);
+        logbuf_write(log, S(line));
+    }
+    return log;
+}
+
+// log_view adds a bordered view of log from position, showing 3 rows. It
+// takes focus, so its border is heavy where no colour shows.
+static Element log_view(Test *test, Fixture *f, LogBuffer *log, TuiLogPosition *position)
+{
+    Element view = tui_log_create(f->ui, (ElementSpec){ .height = tui_cells(5), .border = BORDER_NORMAL }, nullptr);
+    check(test, element_add(f->root, view, nullptr) == ERR_OK, "add the view");
+    tui_log_show(view, log, position);
+    frame(f);
+    return view;
+}
+
+static void test_log_follows_and_holds(Test *test)
+{
+    Fixture f = fixture_start(20, 5);
+    LogBuffer *log = numbered_log(10);
+    TuiLogPosition position = { 0 };
+    Element view = log_view(test, &f, log, &position);
+    check_str(test, row_text(&f, 3), S("┃ line 9           █"), "it follows the newest line, the thumb at the end");
+    tui_log_scroll(view, -2);
+    logbuf_write(log, S("line 10\n"));
+    frame(&f);
+    check(test, position.held && position.anchor == 7, "scrolling back holds");
+    check_str(test, row_text(&f, 3), S("┃ line 7           ┃"), "and new lines leave it be");
+    tui_dispatch(f.ui, f.scratch, &(Event){ .key = KEY_CHAR, .codepoint = 'g', .base = 'g' });
+    frame(&f);
+    check_str(test, row_text(&f, 1), S("┃ line 0           █"), "g goes to the oldest line, at the top");
+    check(test, position.held && position.anchor == 2, "held at the last line that shows");
+    tui_log_scroll(view, 100);
+    check(test, !position.held, "reaching the newest line follows again");
+    logbuf_destroy(log);
+    fixture_end(&f);
+}
+
+static void test_log_search(Test *test)
+{
+    Fixture f = fixture_in(20, 5, COLOR_DEPTH_TRUE);
+    tui_set_theme(f.ui, &TEST_THEME);
+    LogBuffer *log = logbuf_create(100, 1 << 16);
+    logbuf_write(log, S("apple\nBanana\n\x1b[31mcherry\x1b[0m\nApple pie\n"));
+    TuiLogPosition position = { 0 };
+    Element view = log_view(test, &f, log, &position);
+    tui_log_search(view, S("aPPle"), true);
+    frame(&f);
+    check_str(test, row_text(&f, 2), S("│ apple            ┃"), "filtering shows only the lines with the search; the thumb counts them all");
+    check_str(test, row_text(&f, 3), S("│ Apple pie        ┃"), "ignoring case");
+    check(test, rgb_equal(screen_cell(f.screen, 2, 3)->bg, TEST_THEME.highlight) &&
+                    rgb_equal(screen_cell(f.screen, 7, 3)->bg, TEST_THEME.background),
+          "the search is marked where it shows");
+    tui_log_search(view, S("apple"), false);
+    check(test, tui_log_find(view, f.scratch, true) && position.held && position.anchor == 0,
+          "finding an older match holds on it");
+    check(test, !tui_log_find(view, f.scratch, true), "there is none older");
+    logbuf_destroy(log);
+    fixture_end(&f);
+}
+
+static void test_log_placeholder_and_cursor(Test *test)
+{
+    Fixture f = fixture_start(20, 5);
+    LogBuffer *log = logbuf_create(100, 1 << 16);
+    TuiLogPosition position = { 0 };
+    Element view = log_view(test, &f, log, &position);
+    tui_log_set_placeholder(view, S("empty"));
+    frame(&f);
+    check_str(test, row_text(&f, 2), S("┃      empty       ┃"), "an empty log shows the placeholder");
+    logbuf_write(log, S("> "));
+    tui_log_set_cursor(view, true);
+    frame(&f);
+    check_str(test, row_text(&f, 3), S("┃ > █              ┃"), "a cursor follows the line being written");
+    check(test, tui_animating(f.ui), "and blinks");
+    logbuf_destroy(log);
+    fixture_end(&f);
+}
