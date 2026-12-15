@@ -10,6 +10,10 @@ typedef struct Canvas Canvas;
 
 // canvas_size is the size of the content viewport, clipped or not.
 TuiSize canvas_size(const Canvas *canvas);
+// canvas_screen is the screen under the canvas, for screen_* and draw_* calls
+// while the paint callback runs: they count from the canvas's top-left, reach
+// only the part that shows, and screen_width and screen_height are canvas_size's.
+Screen *canvas_screen(Canvas *canvas);
 // canvas_fill blanks rect on the terminal's own background.
 void canvas_fill(Canvas *canvas, Rect rect);
 // canvas_glyph puts one glyph at (x, y). A wide glyph shows only when both

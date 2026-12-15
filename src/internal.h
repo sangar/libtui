@@ -45,13 +45,16 @@ struct Tui {
 };
 
 struct Canvas {
-    Screen *screen;
+    Screen *screen; // in the view of the element's content
     Arena *scratch;
-    int x; // the content origin on the screen
-    int y;
     TuiSize size;
-    Rect clip;
 };
+
+// screen_view makes screen_* calls count from (x, y), reach only clip and
+// measure width by height, all in the grid's coordinates, while an element
+// paints. screen_view_reset gives the whole grid back.
+void screen_view(Screen *screen, int x, int y, int width, int height, Rect clip);
+void screen_view_reset(Screen *screen);
 
 // The stand-ins for the terminal's own colours, where a colour is needed,
 // such as when a backdrop fades them.

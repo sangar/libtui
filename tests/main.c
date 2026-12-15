@@ -122,6 +122,8 @@ static bool halves_are_whole(Fixture *f)
     return true;
 }
 
+static const Rgb TUI_TEST_INK = { 0xff, 0xff, 0xff };
+
 static Event click_at(int x, int y)
 {
     return (Event){ .key = KEY_MOUSE, .mouse = MOUSE_PRESS, .x = x, .y = y };
@@ -216,6 +218,7 @@ static const TestCase CASES[] = {
     { "text and wide glyphs at overlay edges", test_text_at_overlay_edges },
     { "an identical render writes nothing", test_identical_render },
     { "the backdrop dims without colours", test_backdrop_dims },
+    { "a paint callback draws on the screen in its own coordinates", test_screen_in_a_paint_callback },
     { "clicks follow z", test_clicks_follow_z },
     { "z leaves focus and Tab order", test_z_leaves_focus },
     { "a modal holds input and restores focus", test_modal },
@@ -226,6 +229,7 @@ static const TestCase CASES[] = {
     { "reparenting keeps memory bounded", test_reparenting_memory },
     { "the screen writes only what changed", screen_writes_only_what_changed },
     { "the screen keeps wide glyphs whole", screen_keeps_wide_glyphs_whole },
+    { "painting keeps wide glyphs at its edges whole", screen_paint_keeps_wide_glyphs_whole },
     { "graphs plot in braille", graphs_plot_in_braille },
     { "panels, meters and sparklines take glyphs", panels_meters_and_sparklines_take_glyphs },
     { "the screen draws styled text", screen_draws_styled_text },

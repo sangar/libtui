@@ -17,6 +17,29 @@ static void test_equal_z_later_on_top(Test *test)
     fixture_end(&f);
 }
 
+// scribble draws as a paint callback with libtui's screen calls in its own coordinates.
+static void scribble(Canvas *canvas, const void *state)
+{
+    Screen *screen = canvas_screen(canvas);
+    screen_text(screen, 0, 0, 10, S("abcdefgh"), TUI_TEST_INK, 0);
+    screen_glyph(screen, screen_width(screen) - 1, 0, 'Z', TUI_TEST_INK, 0);
+    screen_glyph(screen, -1, 0, 'L', TUI_TEST_INK, 0);
+}
+
+static void test_screen_in_a_paint_callback(Test *test)
+{
+    Fixture f = fixture_start(20, 8);
+    add(test, f.root, (ElementSpec){ .position = TUI_ABSOLUTE, .x = 3, .y = 2, .width = tui_cells(6),
+                                     .height = tui_cells(3), .border = BORDER_NORMAL, .opaque = true,
+                                     .ops = { .paint = scribble } });
+    frame(&f);
+    check(test, glyph_at(&f, 4, 3) == 'a' && glyph_at(&f, 6, 3) == 'c', "text starts at the content's top-left");
+    check(test, glyph_at(&f, 7, 3) == 'Z', "screen_width is the content's");
+    check(test, glyph_at(&f, 3, 3) == U'│' && glyph_at(&f, 8, 3) == U'│', "nothing lands outside the content");
+    check(test, screen_width(f.screen) == 20 && screen_cell(f.screen, 0, 0) != nullptr, "the whole screen after");
+    fixture_end(&f);
+}
+
 // meter_row is a label in card A on screen row 6, which card B covers from column 37.
 static Element meter_row(Test *test, Workspace w, int z)
 {

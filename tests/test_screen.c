@@ -53,6 +53,18 @@ static void screen_keeps_wide_glyphs_whole(Test *test)
     screen_destroy(screen);
 }
 
+static void screen_paint_keeps_wide_glyphs_whole(Test *test)
+{
+    Screen *screen = screen_create(COLOR_DEPTH_TRUE);
+    screen_resize(screen, 6, 1);
+    screen_text(screen, 0, 0, 6, S("界界界"), WHITE, 0);
+    screen_paint(screen, (Rect){ 1, 0, 2, 1 }, BLACK);
+    check(test, screen_cell(screen, 0, 0)->glyph == ' ', "covering a tail blanks its head");
+    check(test, screen_cell(screen, 3, 0)->glyph == ' ', "covering a head blanks its tail");
+    check(test, screen_cell(screen, 4, 0)->glyph == U'界', "a glyph beside the paint stays");
+    screen_destroy(screen);
+}
+
 static void graphs_plot_in_braille(Test *test)
 {
     Screen *screen = screen_create(COLOR_DEPTH_TRUE);

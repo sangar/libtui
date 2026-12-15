@@ -122,23 +122,20 @@ static void paint_element(const Tui *ui, Arena *scratch, Screen *screen, Element
     if (spec->border != BORDER_NONE) {
         draw_border(screen, node->bounds, node->clip, element_equal(element, ui->focus) ? BORDER_THICK : spec->border);
     }
-    Canvas canvas = {
-        .screen = screen,
-        .scratch = scratch,
-        .x = node->viewport.x,
-        .y = node->viewport.y,
-        .size = { node->viewport.width, node->viewport.height },
-        .clip = rect_intersect(node->clip, node->viewport),
-    };
-    if (rect_is_empty(canvas.clip)) {
+    Rect clip = rect_intersect(node->clip, node->viewport);
+    if (rect_is_empty(clip)) {
         return;
     }
+    Rect viewport = node->viewport;
+    screen_view(screen, viewport.x, viewport.y, viewport.width, viewport.height, clip);
+    Canvas canvas = { .screen = screen, .scratch = scratch, .size = { viewport.width, viewport.height } };
     if (spec->text.len > 0) {
         canvas_text(&canvas, 0, 0, spec->text, 0);
     }
     if (spec->ops.paint != nullptr) {
         spec->ops.paint(&canvas, spec->state);
     }
+    screen_view_reset(screen);
 }
 
 bool tui_frame(Tui *ui, Arena *scratch, Screen *screen)

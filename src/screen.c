@@ -2,6 +2,8 @@
 
 #include <string.h>
 
+#include "internal.h"
+
 #include "mc/term/ansi.h"
 #include "mc/text/utf8.h"
 
@@ -19,6 +21,13 @@ struct Screen {
     Arena *links; // the uris of links, for link ids 1 to link_count
     String *uris;
     uint16_t link_count;
+    // The view of an element's paint callback, in grid coordinates: screen_*
+    // calls count from origin, reach only clip and measure the view's size.
+    int origin_x;
+    int origin_y;
+    Rect clip;
+    int view_width;
+    int view_height;
 };
 
 static const Cell BLANK = { .glyph = ' ' };
@@ -65,24 +74,47 @@ void screen_resize(Screen *screen, int width, int height)
         screen->cells[i] = BLANK;
     }
     screen->repaint = true;
+    screen_view_reset(screen);
+}
+
+void screen_view(Screen *screen, int x, int y, int width, int height, Rect clip)
+{
+    screen->origin_x = x;
+    screen->origin_y = y;
+    screen->view_width = width;
+    screen->view_height = height;
+    screen->clip = rect_intersect(clip, (Rect){ 0, 0, screen->width, screen->height });
+}
+
+void screen_view_reset(Screen *screen)
+{
+    screen_view(screen, 0, 0, screen->width, screen->height, (Rect){ 0, 0, screen->width, screen->height });
 }
 
 int screen_width(const Screen *screen)
 {
-    return screen->width;
+    return screen->view_width;
 }
 
 int screen_height(const Screen *screen)
 {
-    return screen->height;
+    return screen->view_height;
+}
+
+// grid_cell is the cell at column and row of the whole grid, outside any view.
+static Cell *grid_cell(Screen *screen, int column, int row)
+{
+    if (column < 0 || row < 0 || column >= screen->width || row >= screen->height) {
+        return nullptr;
+    }
+    return &screen->cells[(size_t)row * (size_t)screen->width + (size_t)column];
 }
 
 Cell *screen_cell(Screen *screen, int x, int y)
 {
-    if (x < 0 || y < 0 || x >= screen->width || y >= screen->height) {
-        return nullptr;
-    }
-    return &screen->cells[(size_t)y * (size_t)screen->width + (size_t)x];
+    int column = x + screen->origin_x;
+    int row = y + screen->origin_y;
+    return rect_contains(screen->clip, column, row) ? grid_cell(screen, column, row) : nullptr;
 }
 
 Rect rect_inner(Rect rect)
@@ -115,8 +147,28 @@ bool rect_is_empty(Rect rect)
     return rect.width <= 0 || rect.height <= 0;
 }
 
+// keep_whole blanks the outer half of a wide glyph that crosses the left or
+// right edge of shown, a rect of the grid that is about to be covered, even
+// beyond the view, so no half glyph is left behind.
+static void keep_whole(Screen *screen, Rect shown)
+{
+    for (int row = shown.y; row < shown.y + shown.height; row++) {
+        Cell *first = grid_cell(screen, shown.x, row);
+        Cell *head = grid_cell(screen, shown.x - 1, row);
+        if (first != nullptr && first->glyph == 0 && head != nullptr) {
+            head->glyph = ' ';
+        }
+        Cell *beyond = grid_cell(screen, shown.x + shown.width, row);
+        if (beyond != nullptr && beyond->glyph == 0) {
+            beyond->glyph = ' ';
+        }
+    }
+}
+
 void screen_paint(Screen *screen, Rect rect, Rgb bg)
 {
+    Rect on_grid = { rect.x + screen->origin_x, rect.y + screen->origin_y, rect.width, rect.height };
+    keep_whole(screen, rect_intersect(on_grid, screen->clip));
     for (int y = rect.y; y < rect.y + rect.height; y++) {
         for (int x = rect.x; x < rect.x + rect.width; x++) {
             Cell *cell = screen_cell(screen, x, y);
@@ -145,13 +197,15 @@ void screen_paint_default(Screen *screen, Rect rect, Rgb bg)
 static void set_cell(Screen *screen, int x, int y, uint32_t glyph, Rgb fg, uint8_t attrs)
 {
     Cell *cell = screen_cell(screen, x, y);
+    int column = x + screen->origin_x;
+    int row = y + screen->origin_y;
     if (cell->glyph == 0) {
-        Cell *head = screen_cell(screen, x - 1, y);
+        Cell *head = grid_cell(screen, column - 1, row);
         if (head != nullptr) {
             head->glyph = ' ';
         }
     }
-    Cell *next = screen_cell(screen, x + 1, y);
+    Cell *next = grid_cell(screen, column + 1, row);
     if (next != nullptr && next->glyph == 0) {
         next->glyph = ' ';
     }
