@@ -25,6 +25,28 @@ typedef struct Element {
 // tui_create makes a UI with one root element in arena; the arena owns it.
 // depth is the screen's: at COLOR_DEPTH_NONE a backdrop dims instead of fading.
 Tui *tui_create(Arena *arena, ColorDepth depth);
+// TuiTheme is the colours libtui draws elements in: the screen and opaque
+// elements on background, labels and titles in text, info in muted, and
+// borders in border, lit toward focus and brighter on the focused element.
+// surface, faint, highlight and selection are for the application and the
+// widgets: overlays, empty meters, keys in hints and the selected row.
+typedef struct TuiTheme {
+    Rgb background;
+    Rgb surface;
+    Rgb border;
+    Rgb focus;
+    Rgb text;
+    Rgb muted;
+    Rgb faint;
+    Rgb highlight;
+    Rgb selection;
+} TuiTheme;
+
+// tui_set_theme draws the tree in a copy of theme from the next frame, or in
+// the terminal's own colours, as a new UI does, for nullptr. Without a theme,
+// elements' own colours do not show and focus shows as a heavy border, as it
+// does at COLOR_DEPTH_NONE.
+void tui_set_theme(Tui *ui, const TuiTheme *theme);
 // tui_root is the root, a column that fills the screen.
 Element tui_root(const Tui *ui);
 

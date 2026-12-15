@@ -39,6 +39,8 @@ struct Tui {
     Element *order;
     size_t order_count;
     size_t order_capacity;
+    TuiTheme theme;
+    bool themed;
     Element focus;
     Element scope;       // the presented modal, or none
     Element saved_focus; // focus before the modal
@@ -48,6 +50,8 @@ struct Canvas {
     Screen *screen; // in the view of the element's content
     Arena *scratch;
     TuiSize size;
+    const Tui *ui;
+    TuiColor background; // what the element paints over
 };
 
 // screen_view makes screen_* calls count from (x, y), reach only clip and
@@ -79,8 +83,9 @@ Element tui_scope(const Tui *ui);
 bool label_is_valid(String text);
 // label_width is the width of text in NFC.
 int label_width(Arena *scratch, String text);
-// fill_blank blanks rect on the terminal's own background.
-void fill_blank(Screen *screen, Rect rect);
+// fill_blank blanks rect on background, the theme's for the zero TuiColor, or
+// without a theme the terminal's own.
+void fill_blank(const Tui *ui, Screen *screen, Rect rect, TuiColor background);
 
 // layout_update measures and arranges the tree for size.
 void layout_update(Tui *ui, Arena *scratch, TuiSize size);

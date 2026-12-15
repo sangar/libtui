@@ -144,3 +144,68 @@ static void test_backdrop_dims(Test *test)
     check(test, (screen_cell(f.screen, 10, 3)->attrs & ATTR_DIM) == 0, "the dialog is not");
     fixture_end(&f);
 }
+
+static const TuiTheme TEST_THEME = {
+    .background = { 0x10, 0x10, 0x10 }, .surface = { 0x20, 0x20, 0x20 }, .border = { 0x30, 0x30, 0x30 },
+    .focus = { 0x00, 0x80, 0xff },      .text = { 0xe0, 0xe0, 0xe0 },    .muted = { 0x80, 0x80, 0x80 },
+};
+
+static Rgb fg_at(Fixture *f, int x, int y)
+{
+    return screen_cell(f->screen, x, y)->fg;
+}
+
+static void test_theme_colours(Test *test)
+{
+    Fixture f = fixture_in(30, 8, COLOR_DEPTH_TRUE);
+    tui_set_theme(f.ui, &TEST_THEME);
+    add(test, f.root, (ElementSpec){ .position = TUI_ABSOLUTE, .width = tui_cells(20), .height = tui_cells(3),
+                                     .border = BORDER_NORMAL, .title = S("T"), .info = S("i"), .text = S("x") });
+    Rgb own = { 0x40, 0x00, 0x00 };
+    add(test, f.root, (ElementSpec){ .position = TUI_ABSOLUTE, .y = 4, .width = tui_cells(4), .height = tui_cells(3),
+                                     .border = BORDER_NORMAL, .opaque = true, .background = tui_rgb(own),
+                                     .border_color = tui_rgb(own) });
+    add(test, f.root, (ElementSpec){ .position = TUI_ABSOLUTE, .x = 6, .y = 4, .width = tui_cells(4),
+                                     .height = tui_cells(3), .border = BORDER_NORMAL, .focusable = true });
+    frame(&f);
+    check(test, rgb_equal(screen_cell(f.screen, 25, 0)->bg, TEST_THEME.background), "the screen is the background");
+    check(test, glyph_at(&f, 3, 0) == 'T' && rgb_equal(fg_at(&f, 3, 0), TEST_THEME.text), "the title is in text");
+    check(test, glyph_at(&f, 15, 0) == 'i' && rgb_equal(fg_at(&f, 15, 0), TEST_THEME.muted), "the info is muted");
+    check(test, rgb_equal(fg_at(&f, 1, 1), TEST_THEME.text), "the label is in text");
+    check(test, rgb_equal(fg_at(&f, 19, 2), TEST_THEME.border), "the border ends in the border colour");
+    check(test, rgb_equal(screen_cell(f.screen, 1, 5)->bg, own) && rgb_equal(fg_at(&f, 3, 6), own),
+          "an element's own colours show");
+    check(test, glyph_at(&f, 6, 4) == U'┌' && rgb_equal(fg_at(&f, 6, 4), TEST_THEME.focus),
+          "focus lights the border in the focus colour");
+    fixture_end(&f);
+}
+
+static void test_heavy_focus(Test *test)
+{
+    ElementSpec spec = { .position = TUI_ABSOLUTE, .width = tui_cells(4), .height = tui_cells(3),
+                         .border = BORDER_NORMAL, .focusable = true };
+    Fixture unthemed = fixture_in(10, 4, COLOR_DEPTH_TRUE);
+    check(test, element_focus(add(test, unthemed.root, spec), nullptr) == ERR_OK, "focus without a theme");
+    frame(&unthemed);
+    check(test, glyph_at(&unthemed, 0, 0) == U'┏', "without a theme");
+    check(test, (screen_cell(unthemed.screen, 0, 0)->attrs & ATTR_DEFAULT_FG) != 0, "in the terminal's colour");
+    fixture_end(&unthemed);
+
+    Fixture plain = fixture_start(10, 4);
+    tui_set_theme(plain.ui, &TEST_THEME);
+    check(test, element_focus(add(test, plain.root, spec), nullptr) == ERR_OK, "focus without colours");
+    frame(&plain);
+    check(test, glyph_at(&plain, 0, 0) == U'┏', "with a theme but no colours");
+    fixture_end(&plain);
+}
+
+static void test_backdrop_shades(Test *test)
+{
+    Fixture f = fixture_in(10, 4, COLOR_DEPTH_TRUE);
+    tui_set_theme(f.ui, &TEST_THEME);
+    add(test, f.root, (ElementSpec){ .position = TUI_ABSOLUTE, .shade = 0.5 });
+    frame(&f);
+    check(test, rgb_equal(screen_cell(f.screen, 0, 0)->bg, rgb_scale(TEST_THEME.background, 0.5)),
+          "what lies under is darkened");
+    fixture_end(&f);
+}

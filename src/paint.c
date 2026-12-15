@@ -1,17 +1,16 @@
 #include "tui/tui.h"
 
 #include "internal.h"
+#include "tui/draw.h"
 #include "mc/container/sort.h"
 
-// BORDER_GLYPHS are each kind's horizontal, vertical, top-left, top-right,
-// bottom-left and bottom-right glyphs.
-static const uint32_t BORDER_GLYPHS[][6] = {
-    [BORDER_NONE] = { 0 },
-    [BORDER_NORMAL] = { U'─', U'│', U'┌', U'┐', U'└', U'┘' },
-    [BORDER_ROUNDED] = { U'─', U'│', U'╭', U'╮', U'╰', U'╯' },
-    [BORDER_THICK] = { U'━', U'┃', U'┏', U'┓', U'┗', U'┛' },
-    [BORDER_DOUBLE] = { U'═', U'║', U'╔', U'╗', U'╚', U'╝' },
-    [BORDER_HIDDEN] = { ' ', ' ', ' ', ' ', ' ', ' ' },
+// BORDER_GLYPHS are each kind's frame; the zero BoxGlyphs are rounded.
+static const BoxGlyphs BORDER_GLYPHS[] = {
+    [BORDER_NORMAL] = { U'─', U'│', U'┌', U'┐', U'└', U'┘', U'┤', U'├' },
+    [BORDER_ROUNDED] = { 0 },
+    [BORDER_THICK] = { U'━', U'┃', U'┏', U'┓', U'┗', U'┛', U'┫', U'┣' },
+    [BORDER_DOUBLE] = { U'═', U'║', U'╔', U'╗', U'╚', U'╝', U'╡', U'╞' },
+    [BORDER_HIDDEN] = { ' ', ' ', ' ', ' ', ' ', ' ', ' ', ' ' },
 };
 
 static int compare_z(const void *context, const void *a, const void *b)
@@ -63,42 +62,60 @@ void tui_refresh(Tui *ui, Arena *scratch)
     }
 }
 
-static void put_clipped(Screen *screen, Rect clip, int x, int y, uint32_t glyph)
+// border_panel is how an element's border looks: in the theme, lit toward
+// its focus colour and brighter with focus, or without a theme in the
+// terminal's own colours. Focus that no colour shows is a heavy border.
+static Panel border_panel(const Tui *ui, const ElementSpec *spec, bool focused)
 {
-    if (rect_contains(clip, x, y)) {
-        screen_glyph(screen, x, y, glyph, TUI_INK, ATTR_DEFAULT_FG);
+    bool heavy = focused && (!ui->themed || ui->depth == COLOR_DEPTH_NONE);
+    Panel panel = { .title = spec->title, .info = spec->info,
+                    .glyphs = BORDER_GLYPHS[heavy ? BORDER_THICK : spec->border] };
+    if (!ui->themed) {
+        panel.title_color = panel.info_color = panel.border = panel.glow = TUI_INK;
+        panel.attrs = ATTR_DEFAULT_FG;
+        return panel;
     }
+    const TuiTheme *theme = &ui->theme;
+    Rgb border = spec->border_color.set ? spec->border_color.rgb : theme->border;
+    panel.title_color = theme->text;
+    panel.info_color = theme->muted;
+    panel.border = focused ? rgb_mix(theme->focus, border, 0.55) : border;
+    panel.glow = focused ? theme->focus : rgb_mix(border, theme->focus, 0.4);
+    return panel;
 }
 
-// draw_border draws each edge of bounds where it lies inside clip, so a
+// draw_border draws the border where it lies inside the element's clip, so a
 // clipped element shows no border at the clip's edge.
-static void draw_border(Screen *screen, Rect bounds, Rect clip, BorderKind kind)
+static void draw_border(const Tui *ui, Screen *screen, const Node *node, bool focused)
 {
-    if (bounds.width < 2 || bounds.height < 2) {
-        return;
-    }
-    const uint32_t *glyphs = BORDER_GLYPHS[kind];
-    int right = bounds.x + bounds.width - 1;
-    int bottom = bounds.y + bounds.height - 1;
-    for (int x = bounds.x + 1; x < right; x++) {
-        put_clipped(screen, clip, x, bounds.y, glyphs[0]);
-        put_clipped(screen, clip, x, bottom, glyphs[0]);
-    }
-    for (int y = bounds.y + 1; y < bottom; y++) {
-        put_clipped(screen, clip, bounds.x, y, glyphs[1]);
-        put_clipped(screen, clip, right, y, glyphs[1]);
-    }
-    put_clipped(screen, clip, bounds.x, bounds.y, glyphs[2]);
-    put_clipped(screen, clip, right, bounds.y, glyphs[3]);
-    put_clipped(screen, clip, bounds.x, bottom, glyphs[4]);
-    put_clipped(screen, clip, right, bottom, glyphs[5]);
+    screen_view(screen, 0, 0, ui->size.width, ui->size.height, node->clip);
+    draw_panel(screen, node->bounds, border_panel(ui, &node->spec, focused));
+    screen_view_reset(screen);
 }
 
-// backdrop fades what is painted in rect toward tint, or dims it without colours.
+// background_under is the background element paints over: that of the
+// nearest opaque element from it up, or the theme's.
+static TuiColor background_under(Element element)
+{
+    for (Element at = element; element_is_live(at); at = node_of(at)->parent) {
+        const ElementSpec *spec = &node_of(at)->spec;
+        if (spec->opaque) {
+            return spec->background;
+        }
+    }
+    return (TuiColor){ 0 };
+}
+
+// backdrop shades and fades what is painted in rect, or dims it without colours.
 static void backdrop(const Tui *ui, Screen *screen, Rect rect, const ElementSpec *spec)
 {
     if (ui->depth != COLOR_DEPTH_NONE) {
-        screen_fade(screen, rect, spec->tint, spec->fade);
+        if (spec->shade > 0) {
+            screen_shade(screen, rect, spec->shade);
+        }
+        if (spec->fade > 0) {
+            screen_fade(screen, rect, spec->tint, spec->fade);
+        }
         return;
     }
     for (int y = rect.y; y < rect.y + rect.height; y++) {
@@ -113,14 +130,14 @@ static void paint_element(const Tui *ui, Arena *scratch, Screen *screen, Element
 {
     const Node *node = node_of(element);
     const ElementSpec *spec = &node->spec;
-    if (spec->fade > 0) {
+    if (spec->shade > 0 || spec->fade > 0) {
         backdrop(ui, screen, node->clip, spec);
     }
     if (spec->opaque) {
-        fill_blank(screen, node->clip);
+        fill_blank(ui, screen, node->clip, spec->background);
     }
     if (spec->border != BORDER_NONE) {
-        draw_border(screen, node->bounds, node->clip, element_equal(element, ui->focus) ? BORDER_THICK : spec->border);
+        draw_border(ui, screen, node, element_equal(element, ui->focus));
     }
     Rect clip = rect_intersect(node->clip, node->viewport);
     if (rect_is_empty(clip)) {
@@ -128,9 +145,11 @@ static void paint_element(const Tui *ui, Arena *scratch, Screen *screen, Element
     }
     Rect viewport = node->viewport;
     screen_view(screen, viewport.x, viewport.y, viewport.width, viewport.height, clip);
-    Canvas canvas = { .screen = screen, .scratch = scratch, .size = { viewport.width, viewport.height } };
+    Canvas canvas = { .screen = screen, .scratch = scratch, .size = { viewport.width, viewport.height }, .ui = ui,
+                      .background = background_under(element) };
     if (spec->text.len > 0) {
-        canvas_text(&canvas, 0, 0, spec->text, 0);
+        canvas_text(&canvas, 0, 0, spec->text, ui->themed ? ui->theme.text : TUI_INK,
+                    ui->themed ? 0 : ATTR_DEFAULT_FG);
     }
     if (spec->ops.paint != nullptr) {
         spec->ops.paint(&canvas, spec->state);
@@ -150,7 +169,7 @@ bool tui_frame(Tui *ui, Arena *scratch, Screen *screen)
     if (ui->pending == WORK_NONE) {
         return false;
     }
-    fill_blank(screen, (Rect){ 0, 0, size.width, size.height });
+    fill_blank(ui, screen, (Rect){ 0, 0, size.width, size.height }, (TuiColor){ 0 });
     for (size_t i = 0; i < ui->order_count; i++) {
         paint_element(ui, scratch, screen, ui->order[i]);
     }

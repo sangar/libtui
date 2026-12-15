@@ -9,7 +9,7 @@ static const Element NONE = { 0 };
 
 Element element_create(Tui *ui, ElementSpec spec)
 {
-    assert(label_is_valid(spec.text));
+    assert(label_is_valid(spec.text) && label_is_valid(spec.title) && label_is_valid(spec.info));
     Element element = { ui, pool_alloc(ui->nodes) };
     node_of(element)->spec = spec;
     return element;

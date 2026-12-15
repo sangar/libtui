@@ -19,6 +19,14 @@ Length tui_cells(int cells);
 Length tui_fit(void);
 Length tui_fill(void);
 
+// TuiColor is an element's own colour; the zero TuiColor is the theme's.
+typedef struct TuiColor {
+    bool set;
+    Rgb rgb;
+} TuiColor;
+
+TuiColor tui_rgb(Rgb rgb);
+
 // Flow is the axis an element lays its relative children along.
 typedef enum Flow { FLOW_COLUMN, FLOW_ROW } Flow;
 
@@ -46,9 +54,13 @@ typedef struct ElementOps {
 // one. An opaque element hides what lies under it; a transparent one only
 // draws its border and content. A scroller clips its content and scrolls it
 // vertically. A pass_through element is never the target of a pointer event.
-// A positive fade mixes what lies under the element toward tint by that much,
-// or dims it at COLOR_DEPTH_NONE. text is a one-line label, borrowed: keep it
-// alive while the element shows it. state is borrowed too.
+// A positive shade scales the colours of what lies under the element by it,
+// as screen_shade does, and a positive fade then mixes them toward tint by
+// that much; at COLOR_DEPTH_NONE either dims them instead. text is a
+// one-line label, and title and info go on the top border as draw_panel puts
+// them, all three borrowed: keep them alive while the element shows them.
+// background is an opaque element's, and border_color its border's. state is
+// borrowed too.
 typedef struct ElementSpec {
     Flow flow;
     Position position;
@@ -66,9 +78,14 @@ typedef struct ElementSpec {
     bool focusable;
     bool scroller;
     bool pass_through;
+    double shade;
     double fade;
     Rgb tint;
     String text;
+    String title;
+    String info;
+    TuiColor background;
+    TuiColor border_color;
     ElementOps ops;
     void *state;
 } ElementSpec;

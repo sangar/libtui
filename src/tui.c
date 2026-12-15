@@ -13,6 +13,15 @@ Tui *tui_create(Arena *arena, ColorDepth depth)
     return ui;
 }
 
+void tui_set_theme(Tui *ui, const TuiTheme *theme)
+{
+    ui->themed = theme != nullptr;
+    if (theme != nullptr) {
+        ui->theme = *theme;
+    }
+    tui_mark(ui, WORK_PAINT);
+}
+
 Element tui_root(const Tui *ui)
 {
     return ui->root;

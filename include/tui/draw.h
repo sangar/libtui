@@ -19,7 +19,8 @@ typedef struct BoxGlyphs {
 
 // Panel is a frame, rounded unless glyphs say otherwise, with a title on its top edge and optional info at
 // the right of that edge. The top and left edges blend from glow into border,
-// as if lit from the top-left corner.
+// as if lit from the top-left corner. Every glyph also takes attrs, such as
+// ATTR_DEFAULT_FG for the terminal's own foreground.
 typedef struct Panel {
     String title;
     Rgb title_color;
@@ -28,6 +29,7 @@ typedef struct Panel {
     Rgb border;
     Rgb glow;
     BoxGlyphs glyphs;
+    uint8_t attrs;
 } Panel;
 
 void draw_panel(Screen *screen, Rect rect, Panel panel);

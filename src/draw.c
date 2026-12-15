@@ -50,17 +50,17 @@ static Rgb edge_color(Panel panel, float distance)
 
 // draw_title puts "┤ text ├" at x and returns the columns it took.
 static int draw_title(Screen *screen, int x, int y, int max_columns, String text, Rgb color, Rgb border,
-                      const BoxGlyphs *glyphs)
+                      const BoxGlyphs *glyphs, uint8_t attrs)
 {
     if (max_columns < 5 || text.len == 0) {
         return 0;
     }
     String fitted = ansi_truncate(text, (size_t)(max_columns - 4));
-    screen_glyph(screen, x, y, glyphs->title_open, border, 0);
-    screen_glyph(screen, x + 1, y, ' ', color, 0);
-    int columns = screen_text(screen, x + 2, y, max_columns - 4, fitted, color, ATTR_BOLD);
-    screen_glyph(screen, x + 2 + columns, y, ' ', color, 0);
-    screen_glyph(screen, x + 3 + columns, y, glyphs->title_close, border, 0);
+    screen_glyph(screen, x, y, glyphs->title_open, border, attrs);
+    screen_glyph(screen, x + 1, y, ' ', color, attrs);
+    int columns = screen_text(screen, x + 2, y, max_columns - 4, fitted, color, (uint8_t)(attrs | ATTR_BOLD));
+    screen_glyph(screen, x + 2 + columns, y, ' ', color, attrs);
+    screen_glyph(screen, x + 3 + columns, y, glyphs->title_close, border, attrs);
     return columns + 4;
 }
 
@@ -74,27 +74,27 @@ void draw_panel(Screen *screen, Rect rect, Panel panel)
     int bottom = rect.y + rect.height - 1;
     for (int x = rect.x + 1; x < right; x++) {
         float along = fraction(x - rect.x, rect.width);
-        screen_glyph(screen, x, rect.y, glyphs.horizontal, edge_color(panel, along), 0);
-        screen_glyph(screen, x, bottom, glyphs.horizontal, edge_color(panel, 0.5f + along * 0.5f), 0);
+        screen_glyph(screen, x, rect.y, glyphs.horizontal, edge_color(panel, along), panel.attrs);
+        screen_glyph(screen, x, bottom, glyphs.horizontal, edge_color(panel, 0.5f + along * 0.5f), panel.attrs);
     }
     for (int y = rect.y + 1; y < bottom; y++) {
         float along = fraction(y - rect.y, rect.height);
-        screen_glyph(screen, rect.x, y, glyphs.vertical, edge_color(panel, along), 0);
-        screen_glyph(screen, right, y, glyphs.vertical, edge_color(panel, 0.5f + along * 0.5f), 0);
+        screen_glyph(screen, rect.x, y, glyphs.vertical, edge_color(panel, along), panel.attrs);
+        screen_glyph(screen, right, y, glyphs.vertical, edge_color(panel, 0.5f + along * 0.5f), panel.attrs);
     }
-    screen_glyph(screen, rect.x, rect.y, glyphs.top_left, panel.glow, 0);
-    screen_glyph(screen, right, rect.y, glyphs.top_right, edge_color(panel, 1.0f), 0);
-    screen_glyph(screen, rect.x, bottom, glyphs.bottom_left, edge_color(panel, 1.0f), 0);
-    screen_glyph(screen, right, bottom, glyphs.bottom_right, panel.border, 0);
+    screen_glyph(screen, rect.x, rect.y, glyphs.top_left, panel.glow, panel.attrs);
+    screen_glyph(screen, right, rect.y, glyphs.top_right, edge_color(panel, 1.0f), panel.attrs);
+    screen_glyph(screen, rect.x, bottom, glyphs.bottom_left, edge_color(panel, 1.0f), panel.attrs);
+    screen_glyph(screen, right, bottom, glyphs.bottom_right, panel.border, panel.attrs);
 
     int title_columns = draw_title(screen, rect.x + 1, rect.y, rect.width - 2, panel.title, panel.title_color,
-                                   edge_color(panel, fraction(1, rect.width)), &glyphs);
+                                   edge_color(panel, fraction(1, rect.width)), &glyphs, panel.attrs);
     int info_room = rect.width - 4 - title_columns;
     if (panel.info.len > 0 && info_room >= 5) {
         String info = ansi_truncate(panel.info, (size_t)(info_room - 4));
         int info_x = right - 1 - ((int)utf8_width(info) + 4);
         draw_title(screen, info_x, rect.y, info_room, info, panel.info_color,
-                   edge_color(panel, fraction(info_x - rect.x, rect.width)), &glyphs);
+                   edge_color(panel, fraction(info_x - rect.x, rect.width)), &glyphs, panel.attrs);
     }
 }
 

@@ -36,9 +36,13 @@ int label_width(Arena *scratch, String text)
     return width;
 }
 
-void fill_blank(Screen *screen, Rect rect)
+void fill_blank(const Tui *ui, Screen *screen, Rect rect, TuiColor background)
 {
-    screen_paint_default(screen, rect, TUI_PAPER);
+    if (!ui->themed) {
+        screen_paint_default(screen, rect, TUI_PAPER);
+        return;
+    }
+    screen_paint(screen, rect, background.set ? background.rgb : ui->theme.background);
 }
 
 TuiSize canvas_size(const Canvas *canvas)
@@ -53,20 +57,20 @@ Screen *canvas_screen(Canvas *canvas)
 
 void canvas_fill(Canvas *canvas, Rect rect)
 {
-    fill_blank(canvas->screen, rect);
+    fill_blank(canvas->ui, canvas->screen, rect, canvas->background);
 }
 
-void canvas_glyph(Canvas *canvas, int x, int y, uint32_t glyph, uint8_t attrs)
+void canvas_glyph(Canvas *canvas, int x, int y, uint32_t glyph, Rgb fg, uint8_t attrs)
 {
     int width = utf8_codepoint_width(glyph);
     if (width == 0 || screen_cell(canvas->screen, x, y) == nullptr ||
         screen_cell(canvas->screen, x + width - 1, y) == nullptr) {
         return;
     }
-    screen_glyph(canvas->screen, x, y, glyph, TUI_INK, (uint8_t)(attrs | ATTR_DEFAULT_FG));
+    screen_glyph(canvas->screen, x, y, glyph, fg, attrs);
 }
 
-int canvas_text(Canvas *canvas, int x, int y, String text, uint8_t attrs)
+int canvas_text(Canvas *canvas, int x, int y, String text, Rgb fg, uint8_t attrs)
 {
     ArenaMark mark = arena_mark(canvas->scratch);
     String normalised = unicode_nfc(canvas->scratch, text);
@@ -75,7 +79,7 @@ int canvas_text(Canvas *canvas, int x, int y, String text, uint8_t attrs)
     while (position < normalised.len) {
         uint32_t codepoint;
         utf8_decode(normalised, &position, &codepoint);
-        canvas_glyph(canvas, column, y, codepoint, attrs);
+        canvas_glyph(canvas, column, y, codepoint, fg, attrs);
         column += utf8_codepoint_width(codepoint);
     }
     arena_release(mark);

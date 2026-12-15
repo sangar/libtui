@@ -17,11 +17,13 @@
 #include "mc/platform/platform.h"
 #include "mc/platform/terminal.h"
 #include "mc/term/ansi.h"
+#include "mc/term/history.h"
 #include "mc/term/input.h"
 #include "mc/term/style.h"
 #include "mc/text/str.h"
 #include "mc/text/utf8.h"
 #include "tui/canvas.h"
+#include "tui/draw.h"
 #include "tui/element.h"
 #include "tui/input.h"
 #include "tui/layout.h"
@@ -39,6 +41,20 @@ static const char USAGE[] = "usage: layers [--snapshot WxH [event...] | --fail-a
                             "events: key:<k> with k one character or up, down, tab, backtab, enter, esc;\n"
                             "        click:<x>,<y> from zero; resize:<w>x<h>\n";
 
+// THEME is Tokyo Night, and READING its colours for low to high readings.
+static const TuiTheme THEME = {
+    .background = { 0x1a, 0x1b, 0x26 },
+    .surface = { 0x24, 0x28, 0x3b },
+    .border = { 0x3b, 0x42, 0x61 },
+    .focus = { 0x7a, 0xa2, 0xf7 },
+    .text = { 0xc0, 0xca, 0xf5 },
+    .muted = { 0x56, 0x5f, 0x89 },
+    .faint = { 0x29, 0x2e, 0x42 },
+    .highlight = { 0xff, 0x9e, 0x64 },
+    .selection = { 0x2e, 0x3c, 0x64 },
+};
+static const Gradient READING = { { 0x9e, 0xce, 0x6a }, { 0xe0, 0xaf, 0x68 }, { 0xf7, 0x76, 0x8e } };
+
 static const char *const HELP_LINES[] = {
     "↑ ↓ or j k     move the selection",
     "Tab Shift-Tab  move focus",
@@ -48,10 +64,12 @@ static const char *const HELP_LINES[] = {
     "q or Ctrl-C    quit, Ctrl-Z suspend",
 };
 
-// Readings is the meter's state: the selected reading and the highest seen.
+// Readings is the meter's state: the selected reading, the highest seen and
+// every one selected.
 typedef struct {
     int value;
     int peak;
+    History history;
 } Readings;
 
 typedef struct {
@@ -80,22 +98,24 @@ static int reading_of(int sample)
 
 static TuiSize meter_measure(const void *state)
 {
-    return (TuiSize){ 20, 3 };
+    return (TuiSize){ 20, 5 };
 }
 
+// meter_paint draws the reading, a meter of it, a graph of the readings
+// selected and the peak.
 static void meter_paint(Canvas *canvas, const void *state)
 {
     const Readings *readings = state;
     TuiSize size = canvas_size(canvas);
+    Screen *screen = canvas_screen(canvas);
     char line[32];
     snprintf(line, sizeof line, "reading %3d", readings->value);
-    canvas_text(canvas, 0, 0, S(line), ATTR_BOLD);
-    int filled = size.width * readings->value / 100;
-    for (int x = 0; x < size.width; x++) {
-        canvas_glyph(canvas, x, 1, x < filled ? U'■' : U'·', 0);
-    }
+    canvas_text(canvas, 0, 0, S(line), THEME.text, ATTR_BOLD);
+    draw_meter(screen, 0, 1, size.width, (float)readings->value / 100.0f, READING, THEME.faint,
+               (MeterGlyphs){ .empty = U'·' });
+    draw_graph(screen, (Rect){ 0, 2, size.width, 2 }, &readings->history, 100.0f, READING, false);
     snprintf(line, sizeof line, "peak    %3d", readings->peak);
-    canvas_text(canvas, 0, 2, S(line), 0);
+    canvas_text(canvas, 0, 4, S(line), THEME.muted, 0);
 }
 
 // ---- behaviour ----
@@ -111,6 +131,7 @@ static void select_sample(Demo *demo, int sample)
     demo->selected = sample;
     demo->readings.value = reading_of(sample);
     demo->readings.peak = demo->readings.value > demo->readings.peak ? demo->readings.value : demo->readings.peak;
+    history_push(&demo->readings.history, (float)demo->readings.value);
     element_invalidate(demo->meter, WORK_PAINT);
 
     int rows = element_frame(demo->samples).height - 2;
@@ -210,11 +231,10 @@ static Element attach(Element parent, ElementSpec spec)
 
 static Element add_card(Element preview, int x, int y, int z, const char *title)
 {
-    Element card = attach(preview, (ElementSpec){ .position = TUI_ABSOLUTE, .x = x, .y = y, .z = z,
-                                                  .width = tui_cells(22), .height = tui_cells(7),
-                                                  .border = BORDER_NORMAL, .opaque = true, .focusable = true });
-    attach(card, (ElementSpec){ .height = tui_fit(), .text = S(title), .pass_through = true });
-    return card;
+    return attach(preview, (ElementSpec){ .position = TUI_ABSOLUTE, .x = x, .y = y, .z = z, .width = tui_cells(22),
+                                          .height = tui_cells(7), .border = BORDER_ROUNDED, .title = S(title),
+                                          .opaque = true, .background = tui_rgb(THEME.surface),
+                                          .focusable = true });
 }
 
 static Demo *demo_create(Arena *arena, ColorDepth depth)
@@ -222,13 +242,15 @@ static Demo *demo_create(Arena *arena, ColorDepth depth)
     Demo *demo = arena_push(arena, sizeof *demo);
     demo->scratch = arena_create(0);
     demo->ui = tui_create(arena, depth);
-    demo->readings = (Readings){ reading_of(0), reading_of(0) };
+    tui_set_theme(demo->ui, &THEME);
+    demo->readings = (Readings){ .value = reading_of(0), .peak = reading_of(0) };
+    history_push(&demo->readings.history, (float)reading_of(0));
     Element root = tui_root(demo->ui);
 
     Element workspace = attach(root, (ElementSpec){ .flow = FLOW_ROW, .ops = { .event = workspace_event },
                                                     .state = demo });
-    demo->samples = attach(workspace, (ElementSpec){ .width = tui_cells(22), .border = BORDER_NORMAL,
-                                                     .scroller = true, .focusable = true,
+    demo->samples = attach(workspace, (ElementSpec){ .width = tui_cells(22), .border = BORDER_ROUNDED,
+                                                     .title = S("samples"), .scroller = true, .focusable = true,
                                                      .ops = { .event = samples_event }, .state = demo });
     for (int i = 0; i < SAMPLE_COUNT; i++) {
         for (int selected = 0; selected < 2; selected++) {
@@ -238,7 +260,8 @@ static Demo *demo_create(Arena *arena, ColorDepth depth)
         demo->labels[i] = attach(demo->samples, (ElementSpec){ .height = tui_fit(), .pass_through = true,
                                                                .text = S(demo->label_text[i][i == 0]) });
     }
-    Element preview = attach(workspace, (ElementSpec){ .border = BORDER_NORMAL });
+    Element preview = attach(workspace, (ElementSpec){ .border = BORDER_ROUNDED, .title = S("preview"),
+                                                       .info = S("z raise · m move") });
     demo->card_a = add_card(preview, 2, 1, 0, "Card A");
     demo->card_b = add_card(preview, 14, 4, 1, "Card B");
     demo->meter = attach(demo->card_a, (ElementSpec){
@@ -250,13 +273,14 @@ static Demo *demo_create(Arena *arena, ColorDepth depth)
     attach(root, (ElementSpec){ .height = tui_fit(),
                                 .text = S("↑↓/jk select  Tab focus  z raise  m meter  ? help  q quit") });
 
-    demo->help = attach(root, (ElementSpec){ .position = TUI_ABSOLUTE, .hidden = true, .fade = 0.6,
+    demo->help = attach(root, (ElementSpec){ .position = TUI_ABSOLUTE, .hidden = true, .shade = 0.4,
                                              .ops = { .event = help_event } });
     Element dialog = attach(demo->help, (ElementSpec){ .position = TUI_ABSOLUTE, .align_x = ALIGN_CENTER,
                                                        .align_y = ALIGN_CENTER, .width = tui_fit(),
-                                                       .height = tui_fit(), .border = BORDER_DOUBLE, .padding = 1,
-                                                       .opaque = true });
-    attach(dialog, (ElementSpec){ .height = tui_fit(), .text = S("Help") });
+                                                       .height = tui_fit(), .border = BORDER_ROUNDED,
+                                                       .title = S("help"), .padding = 1, .opaque = true,
+                                                       .background = tui_rgb(THEME.surface),
+                                                       .border_color = tui_rgb(THEME.focus) });
     for (size_t i = 0; i < countof(HELP_LINES); i++) {
         attach(dialog, (ElementSpec){ .height = tui_fit(), .text = S(HELP_LINES[i]) });
     }
