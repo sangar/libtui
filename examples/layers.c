@@ -25,6 +25,7 @@
 #include "tui/canvas.h"
 #include "tui/draw.h"
 #include "tui/element.h"
+#include "tui/hints.h"
 #include "tui/input.h"
 #include "tui/layout.h"
 #include "tui/list.h"
@@ -56,6 +57,11 @@ static const TuiTheme THEME = {
 };
 static const Gradient READING = { { 0x9e, 0xce, 0x6a }, { 0xe0, 0xaf, 0x68 }, { 0xf7, 0x76, 0x8e } };
 
+// HINT_TEXT is each hint's key and label.
+static const char *const HINT_TEXT[][2] = {
+    { "↑↓", "select" }, { "tab", "focus" }, { "z", "raise" }, { "m", "meter" }, { "?", "help" }, { "q", "quit" },
+};
+
 static const char *const HELP_LINES[] = {
     "↑ ↓ or j k     move the selection",
     "Tab Shift-Tab  move focus",
@@ -77,6 +83,7 @@ typedef struct {
     Arena *scratch;
     Tui *ui;
     Readings readings;
+    TuiHint hints[countof(HINT_TEXT)];
     Element samples;
     Element card_a;
     Element card_b;
@@ -236,8 +243,13 @@ static Demo *demo_create(Arena *arena, ColorDepth depth)
         .state = &demo->readings, .pass_through = true,
     });
 
-    attach(root, (ElementSpec){ .height = tui_fit(),
-                                .text = S("↑↓/jk select  Tab focus  z raise  m meter  ? help  q quit") });
+    for (size_t i = 0; i < countof(HINT_TEXT); i++) {
+        demo->hints[i] = (TuiHint){ S(HINT_TEXT[i][0]), S(HINT_TEXT[i][1]) };
+    }
+    Element hints = tui_hints_create(demo->ui, (ElementSpec){ .height = tui_fit() }, demo->hints,
+                                     countof(demo->hints));
+    added = element_add(root, hints, nullptr);
+    assert(added == ERR_OK);
 
     demo->help = attach(root, (ElementSpec){ .position = TUI_ABSOLUTE, .hidden = true, .shade = 0.4,
                                              .ops = { .event = help_event } });

@@ -86,3 +86,17 @@ static void test_list_pointer(Test *test)
     check(test, tui_list_selected(list) == 3, "a click on the header selects nothing");
     fixture_end(&f);
 }
+
+static void test_hints_drop_from_the_end(Test *test)
+{
+    Fixture f = fixture_start(16, 1);
+    TuiHint hints[] = { { S("a"), S("one") }, { S("b"), S("two") }, { S("c"), S("three") } };
+    Element line = tui_hints_create(f.ui, (ElementSpec){ .position = TUI_ABSOLUTE }, hints, countof(hints));
+    check(test, element_add(f.root, line, nullptr) == ERR_OK, "add the hints");
+    frame(&f);
+    check_str(test, row_text(&f, 0), S("a one  b two    "), "the third does not fit and is left out");
+    tui_hints_set(line, hints + 2, 1);
+    frame(&f);
+    check_str(test, row_text(&f, 0), S("c three         "), "other hints replace them");
+    fixture_end(&f);
+}

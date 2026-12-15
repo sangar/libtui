@@ -12,4 +12,4 @@
 ┃  prøve 11   81     ┃│              ╰────────────────────╯│
 ┃  prøve 12   18     ┃│                                    │
 ┗━━━━━━━━━━━━━━━━━━━━┛╰────────────────────────────────────╯
-↑↓/jk select  Tab focus  z raise  m meter  ? help  q quit
+↑↓ select  tab focus  z raise  m meter  ? help  q quit

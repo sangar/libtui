@@ -13,6 +13,7 @@
 #include "tui/canvas.h"
 #include "tui/draw.h"
 #include "tui/element.h"
+#include "tui/hints.h"
 #include "tui/input.h"
 #include "tui/layout.h"
 #include "tui/list.h"
@@ -252,6 +253,7 @@ static const TestCase CASES[] = {
     { "rects hold their cells", rects_hold_their_cells },
     { "a list moves its selection with keys and keeps it in view", test_list_keys },
     { "a list takes clicks and the wheel", test_list_pointer },
+    { "hints that do not fit are left out from the end", test_hints_drop_from_the_end },
 };
 
 int main(void)
