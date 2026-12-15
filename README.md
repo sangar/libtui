@@ -12,8 +12,10 @@ elements: `tui/screen.h`, a grid of cells that writes only what changed, and
 builds widgets, each an element: a list, hints, a dialog, a toast, a text
 field and a log view. `tui/theme.h` ships five themes (tokyo-night, dracula,
 nord, gruvbox, catppuccin), reads theme files and follows one as something
-else rewrites it. libmc keeps what moves bytes to and from a terminal: raw
-mode, input, colours and escapes.
+else rewrites it. `tui/session.h` runs the tree on the terminal: it sets the
+modes, runs the loop, suspends on Ctrl-Z and restores the terminal however the
+run ends. libmc keeps what moves bytes to and from a terminal: raw mode,
+input, colours and escapes.
 [POC.md](POC.md) is the design and [PLAN.md](PLAN.md) the implementation plan.
 
 ## Profile
