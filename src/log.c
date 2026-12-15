@@ -233,8 +233,8 @@ static uint64_t draw_from_top(LogPaint *paint, uint64_t first, uint64_t end)
 // draw_cursor blinks a cursor after partial, the line starting on row line_y.
 static void draw_cursor(const LogPaint *paint, int line_y, String partial)
 {
-    Tui *ui = paint->canvas->element.owner;
-    ui->animating = true;
+    const Tui *ui = paint->canvas->element.owner;
+    canvas_animate(paint->canvas);
     if ((ui->now_ms / (BLINK_MS / 2)) % 2 != 0) {
         return;
     }
