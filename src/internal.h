@@ -1,0 +1,99 @@
+#pragma once
+
+// What libtui's modules share and its users do not see.
+
+#include "tui/canvas.h"
+#include "tui/element.h"
+#include "tui/layout.h"
+#include "tui/tui.h"
+
+// Node is an element's state. Its children keep insertion order, which
+// layout and Tab follow; painting sorts a copy by z.
+typedef struct Node {
+    Element parent;
+    Element first_child;
+    Element last_child;
+    Element next_sibling;
+    ElementSpec spec;
+    // Set by layout: the intrinsic size, border and padding included; the
+    // frame in parent content coordinates; the bottom of the flow children.
+    TuiSize measured;
+    Rect frame;
+    int content_height;
+    // Set by projection, in screen coordinates: bounds is the frame on the
+    // screen, clip the part of it that shows and viewport the content area.
+    Rect bounds;
+    Rect clip;
+    Rect viewport;
+    int scroll;
+} Node;
+
+struct Tui {
+    Arena *arena;
+    Pool *nodes;
+    Element root;
+    ColorDepth depth;
+    Work pending;
+    TuiSize size; // the screen as of the last layout
+    // order is every shown element, back to front: painted forward, hit tested backward.
+    Element *order;
+    size_t order_count;
+    size_t order_capacity;
+    Element focus;
+    Element scope;       // the presented modal, or none
+    Element saved_focus; // focus before the modal
+};
+
+struct Canvas {
+    Screen *screen;
+    Arena *scratch;
+    int x; // the content origin on the screen
+    int y;
+    TuiSize size;
+    Rect clip;
+};
+
+// The stand-ins for the terminal's own colours, where a colour is needed,
+// such as when a backdrop fades them.
+extern const Rgb TUI_INK;
+extern const Rgb TUI_PAPER;
+
+// node_of is the element's node, or nullptr for a stale or zero handle. It
+// is valid until the next element_create.
+Node *node_of(Element element);
+void tui_mark(Tui *ui, Work work);
+int node_inset(const Node *node);
+// node_shown reports whether element and its ancestors are visible and it is
+// attached to the root.
+bool node_shown(Element element);
+bool node_attached(Element element);
+// element_within reports whether element is ancestor or inside it.
+bool element_within(Element element, Element ancestor);
+// tui_scope is the presented modal, or the root.
+Element tui_scope(const Tui *ui);
+
+Rect rect_intersect(Rect a, Rect b);
+Rect rect_inset(Rect rect, int cells);
+bool rect_is_empty(Rect rect);
+
+// label_is_valid reports whether text can be a label: UTF-8 without controls.
+bool label_is_valid(String text);
+// label_width is the width of text in NFC.
+int label_width(Arena *scratch, String text);
+// fill_blank blanks rect on the terminal's own background.
+void fill_blank(Screen *screen, Rect rect);
+
+// layout_update measures and arranges the tree for size.
+void layout_update(Tui *ui, Arena *scratch, TuiSize size);
+// layout_project computes bounds, clip and viewport, and clamps scrolling.
+void layout_project(Tui *ui);
+// tui_refresh brings geometry and order up to date without painting.
+void tui_refresh(Tui *ui, Arena *scratch);
+// focus_repair moves focus that is no longer eligible.
+void focus_repair(Tui *ui);
+void focus_set(Tui *ui, Element element);
+// focus_step moves focus to the next focusable element in tree order within
+// the scope, or the previous one for a negative direction, wrapping around.
+void focus_step(Tui *ui, int direction);
+// focus_eligible reports whether element can take focus in the active scope.
+bool focus_eligible(const Tui *ui, Element element);

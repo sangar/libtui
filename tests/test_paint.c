@@ -1,0 +1,123 @@
+// Step 3: composition, checked cell by cell. Included by main.c.
+
+static void test_equal_z_later_on_top(Test *test)
+{
+    Fixture f = fixture_start(20, 8);
+    ElementSpec box = { .position = TUI_ABSOLUTE, .width = tui_cells(6), .height = tui_cells(4),
+                        .border = BORDER_NORMAL, .opaque = true };
+    Element first = add(test, f.root, box);
+    box.x = 3;
+    box.y = 1;
+    add(test, f.root, box);
+    frame(&f);
+    check(test, glyph_at(&f, 3, 1) == U'┌', "the later sibling's corner is on top");
+    element_set_z(first, 1);
+    frame(&f);
+    check(test, glyph_at(&f, 3, 1) == ' ' && glyph_at(&f, 5, 1) == U'│', "raising the first puts it on top");
+    fixture_end(&f);
+}
+
+// meter_row is a label in card A on screen row 6, which card B covers from column 37.
+static Element meter_row(Test *test, Workspace w, int z)
+{
+    return add(test, w.card_a, (ElementSpec){ .position = TUI_ABSOLUTE, .y = 3, .height = tui_cells(1), .z = z,
+                                              .text = S("AAAAAAAAAAAAAAAAAAAA") });
+}
+
+static void test_z_inside_context(Test *test)
+{
+    Fixture f = fixture_start(80, 24);
+    Hits hits = { 0 };
+    Workspace w = workspace_build(test, &f, &hits);
+    meter_row(test, w, 999);
+    frame(&f);
+    check(test, glyph_at(&f, 30, 6) == 'A', "the row shows inside A");
+    check(test, glyph_at(&f, 37, 6) == U'│' && glyph_at(&f, 40, 6) == ' ', "B covers it despite z 999");
+    fixture_end(&f);
+}
+
+static void test_overlay_removal(Test *test)
+{
+    Fixture f = fixture_start(80, 24);
+    Hits hits = { 0 };
+    Workspace w = workspace_build(test, &f, &hits);
+    meter_row(test, w, 0);
+    frame(&f);
+    check(test, glyph_at(&f, 40, 6) == ' ', "B covers the row");
+    element_detach(w.card_b);
+    check(test, frame(&f), "detaching B paints");
+    check(test, glyph_at(&f, 40, 6) == 'A' && glyph_at(&f, 46, 6) == U'│', "A shows where B was");
+    fixture_end(&f);
+}
+
+static void test_scrolled_list_border(Test *test)
+{
+    Fixture f = fixture_start(20, 11);
+    Element list = add(test, f.root, (ElementSpec){ .border = BORDER_NORMAL, .scroller = true });
+    for (int i = 0; i < 10; i++) {
+        add(test, list, (ElementSpec){ .height = tui_cells(3), .border = BORDER_NORMAL, .text = S("item") });
+    }
+    element_set_scroll(list, 1);
+    frame(&f);
+    check(test, glyph_at(&f, 0, 0) == U'┌' && glyph_at(&f, 1, 0) == U'─', "the list keeps its top border");
+    check(test, glyph_at(&f, 1, 1) == U'│' && glyph_at(&f, 2, 1) == 'i', "the first item shows its middle row");
+    check(test, glyph_at(&f, 0, 10) == U'└' && glyph_at(&f, 1, 10) == U'─', "the list keeps its bottom border");
+    fixture_end(&f);
+}
+
+static void test_text_at_overlay_edges(Test *test)
+{
+    Fixture f = fixture_start(30, 6);
+    // "å" is decomposed here: a and a combining ring above.
+    add(test, f.root, (ElementSpec){ .position = TUI_ABSOLUTE, .width = tui_cells(30), .height = tui_cells(3),
+                                     .opaque = true, .text = S("æøå a\xCC\x8A 界界界界界") });
+    Element overlay = add(test, f.root, (ElementSpec){ .position = TUI_ABSOLUTE, .x = 7, .width = tui_cells(6),
+                                                       .height = tui_cells(1), .opaque = true });
+    add(test, f.root, (ElementSpec){ .position = TUI_ABSOLUTE, .y = 4, .width = tui_cells(5), .height = tui_cells(1),
+                                     .text = S("界界界") });
+    frame(&f);
+    check(test, glyph_at(&f, 0, 0) == U'æ' && glyph_at(&f, 1, 0) == U'ø' && glyph_at(&f, 2, 0) == U'å',
+          "æøå take a column each");
+    check(test, glyph_at(&f, 4, 0) == U'å' && glyph_at(&f, 5, 0) == ' ', "the decomposed å shows as one glyph");
+    check(test, glyph_at(&f, 6, 0) == ' ', "the glyph cut by the overlay's left edge is blanked whole");
+    check(test, glyph_at(&f, 13, 0) == ' ', "the glyph cut by the overlay's right edge is blanked whole");
+    check(test, glyph_at(&f, 14, 0) == U'界', "the next glyph shows");
+    check(test, glyph_at(&f, 4, 4) == ' ', "a wide glyph that does not fit the clip is skipped");
+    check(test, halves_are_whole(&f), "no half glyph is left");
+
+    element_set_offset(overlay, 20, 0);
+    frame(&f);
+    check(test, glyph_at(&f, 6, 0) == U'界' && glyph_at(&f, 12, 0) == U'界', "both glyphs are whole again");
+    check(test, halves_are_whole(&f), "no half glyph is left after the move");
+    fixture_end(&f);
+}
+
+static void test_identical_render(Test *test)
+{
+    Fixture f = fixture_start(80, 24);
+    Hits hits = { 0 };
+    workspace_build(test, &f, &hits);
+    check(test, frame(&f), "the first frame paints");
+    StringBuilder out = str_builder_create(f.scratch, 4096);
+    screen_render(f.screen, &out);
+    check(test, out.len > 0, "the first render writes");
+    element_set_z(element_first_child(f.root), 0);
+    check(test, !frame(&f), "setting an equal value paints nothing");
+    StringBuilder again = str_builder_create(f.scratch, 64);
+    screen_render(f.screen, &again);
+    check(test, again.len == 0, "an identical render writes nothing");
+    fixture_end(&f);
+}
+
+static void test_backdrop_dims(Test *test)
+{
+    Fixture f = fixture_start(20, 6);
+    add(test, f.root, (ElementSpec){ .height = tui_fit(), .text = S("under") });
+    Element backdrop = add(test, f.root, (ElementSpec){ .position = TUI_ABSOLUTE, .fade = 0.5 });
+    add(test, backdrop, (ElementSpec){ .position = TUI_ABSOLUTE, .align_x = ALIGN_CENTER, .align_y = ALIGN_CENTER,
+                                       .width = tui_cells(6), .height = tui_cells(2), .opaque = true });
+    frame(&f);
+    check(test, (screen_cell(f.screen, 0, 0)->attrs & ATTR_DIM) != 0, "what lies under is dimmed");
+    check(test, (screen_cell(f.screen, 10, 3)->attrs & ATTR_DIM) == 0, "the dialog is not");
+    fixture_end(&f);
+}

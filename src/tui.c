@@ -1,0 +1,34 @@
+#include "tui/tui.h"
+
+#include "internal.h"
+
+Tui *tui_create(Arena *arena, ColorDepth depth)
+{
+    Tui *ui = arena_push(arena, sizeof *ui);
+    ui->arena = arena;
+    ui->nodes = pool_create(arena, sizeof(Node));
+    ui->depth = depth;
+    ui->root = element_create(ui, (ElementSpec){ 0 });
+    ui->pending = WORK_LAYOUT;
+    return ui;
+}
+
+Element tui_root(const Tui *ui)
+{
+    return ui->root;
+}
+
+Node *node_of(Element element)
+{
+    return element.owner != nullptr ? pool_get(element.owner->nodes, element.slot) : nullptr;
+}
+
+void tui_mark(Tui *ui, Work work)
+{
+    ui->pending = work > ui->pending ? work : ui->pending;
+}
+
+Element tui_scope(const Tui *ui)
+{
+    return node_of(ui->scope) != nullptr ? ui->scope : ui->root;
+}

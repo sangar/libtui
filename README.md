@@ -1,0 +1,54 @@
+# libtui
+
+A proof of concept of a retained-mode terminal UI library on top of
+[libmc](https://github.com/sangar/libmc). An application builds a tree of
+elements once, keeps handles to the ones it changes, and feeds decoded input
+to the tree. libtui measures and arranges the tree, composites it into a libmc
+`Screen`, and routes input by the same geometry and stacking order.
+[POC.md](POC.md) is the design and [PLAN.md](PLAN.md) the implementation plan.
+
+## Profile
+
+| | |
+|---|---|
+| Language | C23 |
+| Compilers | clang 18 or later (primary), gcc 14 or later |
+| Targets | `linux-x86_64`, `linux-aarch64`, `macos-aarch64` |
+| Cross builds | [zig](https://ziglang.org) 0.15.2, pinned in `mise.toml` |
+| Profile | Modern C Level 2 |
+
+Windows is excluded because libmc has no Windows platform layer.
+
+No compiler extensions are used. libmc is pinned in `deps.lock` and fetched
+by the build; nothing else needs installing.
+
+## Building
+
+```sh
+cc tools/build.c -o nob
+./nob build      # out/debug/libtui.a, out/debug/tests and out/debug/layers, with ASan and UBSan
+./nob test       # unit tests, then the snapshots in tests/snapshots/
+./nob check      # the modern-c checker, then the tests
+./nob ci         # check, then libtui.a and the example for every target with zig cc
+./nob bless      # rewrite tests/snapshots/ from the current example
+./nob clean      # remove out/
+./nob hash DIR   # print the deps.lock hash of a directory
+```
+
+`./nob check` needs Ruby and the checker at `~/.agents/tools/modern-c/modern-c`.
+`./nob ci` needs zig 0.15.2 on `PATH`, for example through `mise`.
+
+## Demo
+
+```sh
+out/debug/layers                     # in a terminal of at least 60 x 15
+out/debug/layers --snapshot 80x24    # print the screen without a terminal
+```
+
+Keys: arrows or `j`/`k` move the selection, Tab and Shift-Tab move focus, `z`
+raises card A, `m` moves the meter, `?` opens help, Enter or Esc closes it,
+`q` or Ctrl-C quits and Ctrl-Z suspends.
+
+`--snapshot WxH` takes events after the size: `key:<k>` with `k` one
+character or `up`, `down`, `tab`, `backtab`, `enter` or `esc`;
+`click:<x>,<y>` from zero; and `resize:<w>x<h>`.

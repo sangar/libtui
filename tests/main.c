@@ -1,0 +1,228 @@
+// libtui's tests, one translation unit: the harness and helpers are here and
+// each test_*.c holds one step's cases. Every case builds its own UI.
+
+#include <stdio.h>
+#include <string.h>
+
+#include "mc/core/arena.h"
+#include "mc/term/screen.h"
+#include "mc/text/str.h"
+#include "mc/text/utf8.h"
+#include "tui/canvas.h"
+#include "tui/element.h"
+#include "tui/input.h"
+#include "tui/layout.h"
+#include "tui/tui.h"
+
+typedef struct {
+    const char *name;
+    unsigned checks;
+    unsigned failures;
+} Test;
+
+static void check(Test *test, bool ok, const char *what)
+{
+    test->checks++;
+    if (!ok) {
+        test->failures++;
+        printf("  FAIL %s: %s\n", test->name, what);
+    }
+}
+
+static void check_rect(Test *test, Rect actual, Rect expected, const char *what)
+{
+    bool ok = actual.x == expected.x && actual.y == expected.y && actual.width == expected.width &&
+              actual.height == expected.height;
+    if (!ok) {
+        printf("  got (%d, %d, %d, %d), want (%d, %d, %d, %d)\n", actual.x, actual.y, actual.width, actual.height,
+               expected.x, expected.y, expected.width, expected.height);
+    }
+    check(test, ok, what);
+}
+
+// Fixture is a UI on a screen without colours, with its own arenas.
+typedef struct {
+    Arena *arena;
+    Arena *scratch;
+    Tui *ui;
+    Element root;
+    Screen *screen;
+} Fixture;
+
+static Fixture fixture_start(int width, int height)
+{
+    Fixture f = { .arena = arena_create(0), .scratch = arena_create(0) };
+    f.ui = tui_create(f.arena, COLOR_DEPTH_NONE);
+    f.root = tui_root(f.ui);
+    f.screen = screen_create(COLOR_DEPTH_NONE);
+    screen_resize(f.screen, width, height);
+    return f;
+}
+
+static void fixture_end(Fixture *f)
+{
+    screen_destroy(f->screen);
+    arena_destroy(f->scratch);
+    arena_destroy(f->arena);
+}
+
+static bool frame(Fixture *f)
+{
+    return tui_frame(f->ui, f->scratch, f->screen);
+}
+
+static Element add(Test *test, Element parent, ElementSpec spec)
+{
+    Element element = element_create(parent.owner, spec);
+    check(test, element_add(parent, element, nullptr) == ERR_OK, "add an element");
+    return element;
+}
+
+// row_text is row y of the screen in UTF-8, the right halves of wide glyphs left out.
+static String row_text(Fixture *f, int y)
+{
+    StringBuilder builder = str_builder_create(f->scratch, 256);
+    for (int x = 0; x < screen_width(f->screen); x++) {
+        const Cell *cell = screen_cell(f->screen, x, y);
+        if (cell->glyph != 0) {
+            char bytes[UTF8_MAX_BYTES];
+            str_builder_append(&builder, (String){ bytes, utf8_encode(cell->glyph, bytes) });
+        }
+    }
+    return str_builder_finish(&builder);
+}
+
+static uint32_t glyph_at(Fixture *f, int x, int y)
+{
+    return screen_cell(f->screen, x, y)->glyph;
+}
+
+// halves_are_whole reports whether every right half on the screen follows a wide glyph.
+static bool halves_are_whole(Fixture *f)
+{
+    for (int y = 0; y < screen_height(f->screen); y++) {
+        for (int x = 0; x < screen_width(f->screen); x++) {
+            if (glyph_at(f, x, y) == 0 && (x == 0 || utf8_codepoint_width(glyph_at(f, x - 1, y)) != 2)) {
+                return false;
+            }
+        }
+    }
+    return true;
+}
+
+static Event click_at(int x, int y)
+{
+    return (Event){ .key = KEY_MOUSE, .mouse = MOUSE_PRESS, .x = x, .y = y };
+}
+
+static Event key_of(Key key)
+{
+    return (Event){ .key = key };
+}
+
+static Event char_of(uint32_t codepoint)
+{
+    return (Event){ .key = KEY_CHAR, .codepoint = codepoint, .base = codepoint };
+}
+
+// Hits records the pointer events an element's callback receives.
+typedef struct {
+    Element target;
+    int x;
+    int y;
+    unsigned count;
+} Hits;
+
+static bool record_hit(Element self, const Event *event, void *state)
+{
+    if (event->key != KEY_MOUSE) {
+        return false;
+    }
+    Hits *hits = state;
+    *hits = (Hits){ self, event->x, event->y, hits->count + 1 };
+    return true;
+}
+
+// Workspace is the demo's tree of POC.md without its samples, meter and help.
+typedef struct {
+    Element workspace;
+    Element samples;
+    Element preview;
+    Element card_a;
+    Element card_b;
+    Element status;
+} Workspace;
+
+static Workspace workspace_build(Test *test, Fixture *f, Hits *hits)
+{
+    Workspace w = { 0 };
+    w.workspace = add(test, f->root, (ElementSpec){ .flow = FLOW_ROW });
+    w.samples = add(test, w.workspace,
+                    (ElementSpec){ .width = tui_cells(22), .border = BORDER_NORMAL, .scroller = true, .focusable = true });
+    w.preview = add(test, w.workspace, (ElementSpec){ .border = BORDER_NORMAL });
+    ElementOps ops = { .event = record_hit };
+    w.card_a = add(test, w.preview,
+                   (ElementSpec){ .position = TUI_ABSOLUTE, .x = 2, .y = 1, .width = tui_cells(22),
+                                  .height = tui_cells(7), .border = BORDER_NORMAL, .opaque = true, .focusable = true,
+                                  .ops = ops, .state = hits });
+    w.card_b = add(test, w.preview,
+                   (ElementSpec){ .position = TUI_ABSOLUTE, .x = 14, .y = 4, .width = tui_cells(22),
+                                  .height = tui_cells(7), .z = 1, .border = BORDER_NORMAL, .opaque = true,
+                                  .focusable = true, .ops = ops, .state = hits });
+    w.status = add(test, f->root, (ElementSpec){ .height = tui_fit(), .text = S("status") });
+    return w;
+}
+
+#include "test_tree.c"
+#include "test_layout.c"
+#include "test_paint.c"
+#include "test_input.c"
+
+typedef struct {
+    const char *name;
+    void (*run)(Test *test);
+} TestCase;
+
+static const TestCase CASES[] = {
+    { "reparent a live subtree", test_reparent_subtree },
+    { "adding to the current parent does nothing", test_add_to_current_parent },
+    { "a cycle changes neither parent", test_cycle_rejected },
+    { "the root and other UIs' elements are rejected", test_root_and_other_ui_rejected },
+    { "destroying a subtree frees every slot", test_destroy_frees_slots },
+    { "a reused slot rejects the old handle", test_reused_slot },
+    { "the worked example at 80 x 24", test_worked_example },
+    { "odd fill splits favour earlier siblings", test_odd_fill_split },
+    { "fill gets 0 without space", test_fill_without_space },
+    { "absolute children take no space", test_absolute_takes_no_space },
+    { "nested clips", test_nested_clips },
+    { "scroll is clamped after a resize", test_scroll_clamped_after_resize },
+    { "the later sibling is on top at equal z", test_equal_z_later_on_top },
+    { "z stays inside its stacking context", test_z_inside_context },
+    { "removing an overlay reveals the card", test_overlay_removal },
+    { "a scrolled list invents no border", test_scrolled_list_border },
+    { "text and wide glyphs at overlay edges", test_text_at_overlay_edges },
+    { "an identical render writes nothing", test_identical_render },
+    { "the backdrop dims without colours", test_backdrop_dims },
+    { "clicks follow z", test_clicks_follow_z },
+    { "z leaves focus and Tab order", test_z_leaves_focus },
+    { "a modal holds input and restores focus", test_modal },
+    { "focus is repaired", test_focus_repair },
+    { "keys bubble along a fixed path", test_key_bubbling },
+    { "the wheel scrolls the nearest scroller", test_wheel_scrolls },
+    { "a batch of changes paints once", test_batch_paints_once },
+    { "reparenting keeps memory bounded", test_reparenting_memory },
+};
+
+int main(void)
+{
+    unsigned checks = 0;
+    unsigned failed = 0;
+    for (size_t i = 0; i < countof(CASES); i++) {
+        Test test = { .name = CASES[i].name };
+        CASES[i].run(&test);
+        checks += test.checks;
+        failed += test.failures > 0 ? 1 : 0;
+    }
+    printf("%zu cases, %u checks, %u failed\n", countof(CASES), checks, failed);
+    return failed == 0 ? 0 : 1;
+}
