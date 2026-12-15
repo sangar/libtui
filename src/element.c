@@ -153,6 +153,31 @@ void element_destroy(Element element)
     free_subtree(element);
 }
 
+void element_set_frame(Element element, Rect frame)
+{
+    Node *node = node_of(element);
+    if (node == nullptr || element_equal(element, element.owner->root)) {
+        return;
+    }
+    ElementSpec *spec = &node->spec;
+    Length width = tui_cells(frame.width);
+    Length height = tui_cells(frame.height);
+    if (spec->position == TUI_ABSOLUTE && spec->align_x == ALIGN_START && spec->align_y == ALIGN_START &&
+        spec->x == frame.x && spec->y == frame.y &&
+        spec->width.kind == LENGTH_CELLS && spec->width.cells == width.cells &&
+        spec->height.kind == LENGTH_CELLS && spec->height.cells == height.cells) {
+        return;
+    }
+    spec->position = TUI_ABSOLUTE;
+    spec->align_x = ALIGN_START;
+    spec->align_y = ALIGN_START;
+    spec->x = frame.x;
+    spec->y = frame.y;
+    spec->width = width;
+    spec->height = height;
+    tui_mark(element.owner, WORK_LAYOUT);
+}
+
 void element_set_offset(Element element, int x, int y)
 {
     Node *node = node_of(element);

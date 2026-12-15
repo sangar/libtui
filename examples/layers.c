@@ -300,10 +300,9 @@ static Element attach(Element parent, ElementSpec spec)
     return element;
 }
 
-static Element add_card(Element preview, int x, int y, int z, const char *title)
+static Element add_card(Element preview, const char *title, int z)
 {
-    return attach(preview, (ElementSpec){ .position = TUI_ABSOLUTE, .x = x, .y = y, .z = z, .width = tui_cells(22),
-                                          .height = tui_cells(7), .border = BORDER_ROUNDED, .title = S(title),
+    return attach(preview, (ElementSpec){ .title = S(title), .z = z, .border = BORDER_ROUNDED,
                                           .opaque = true, .focusable = true });
 }
 
@@ -340,8 +339,10 @@ static Demo *demo_create(Arena *arena, ColorDepth depth)
     tui_log_show(demo->log_view, demo->log, &demo->position);
     added = element_add(right, demo->log_view, nullptr);
     assert(added == ERR_OK);
-    demo->card_a = add_card(preview, 2, 1, 0, "Card A");
-    demo->card_b = add_card(preview, 14, 4, 1, "Card B");
+    demo->card_a = add_card(preview, "Card A", 0);
+    demo->card_b = add_card(preview, "Card B", 1);
+    element_set_frame(demo->card_a, (Rect){ 2, 1, 22, 7 });
+    element_set_frame(demo->card_b, (Rect){ 14, 4, 22, 7 });
     demo->meter = attach(demo->card_a, (ElementSpec){
         .width = tui_fill(), .height = tui_fit(),
         .ops = { .measure = meter_measure, .paint = meter_paint },

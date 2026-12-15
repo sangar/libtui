@@ -61,6 +61,11 @@ Tab and Shift-Tab move focus, `z` raises card A, `m` moves the meter, `t`
 shows the next theme, `?` opens help, Enter or Esc closes it, `q` or Ctrl-C quits and Ctrl-Z suspends.
 With the log focused, the arrows, page up and down, `g` and `G` scroll it.
 
+In [layers.c](examples/layers.c), the list, preview and log use flow layout.
+The two overlapping cards use `element_set_frame` to place them in the
+preview's content coordinates. Each rectangle includes the card's border
+and padding. Applying the same rectangle again skips layout and repaint.
+
 `--snapshot WxH` takes events after the size: `key:<k>` with `k` one
 character or `up`, `down`, `tab`, `backtab`, `enter` or `esc`;
 `click:<x>,<y>` from zero; and `resize:<w>x<h>`.

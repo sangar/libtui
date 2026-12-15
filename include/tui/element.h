@@ -30,8 +30,15 @@ bool element_equal(Element a, Element b);
 // element_is_live reports whether element names an element that exists.
 bool element_is_live(Element element);
 
-// The setters below copy the value and record the work it needs; setting the
-// value an element already has does nothing.
+// The setters below copy the value and record the work it needs. Setting
+// the value an element already has does nothing.
+
+// element_set_frame places the element at a fixed rectangle in its parent's
+// content coordinates. This takes it out of flow and replaces its anchors.
+// The rectangle includes border and padding. Negative sizes become zero.
+// The next frame or pointer event uses the new layout. The root ignores
+// this setter and always fills the screen.
+void element_set_frame(Element element, Rect frame);
 // element_set_offset moves the element from its slot or anchor.
 void element_set_offset(Element element, int x, int y);
 void element_set_z(Element element, int z);
