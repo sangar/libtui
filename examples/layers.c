@@ -26,6 +26,7 @@
 #include "tui/dialog.h"
 #include "tui/draw.h"
 #include "tui/element.h"
+#include "tui/field.h"
 #include "tui/hints.h"
 #include "tui/input.h"
 #include "tui/layout.h"
@@ -61,12 +62,14 @@ static const Gradient READING = { { 0x9e, 0xce, 0x6a }, { 0xe0, 0xaf, 0x68 }, { 
 
 // HINT_TEXT is each hint's key and label.
 static const char *const HINT_TEXT[][2] = {
-    { "↑↓", "select" }, { "tab", "focus" }, { "z", "raise" }, { "m", "meter" }, { "?", "help" }, { "q", "quit" },
+    { "↑↓", "select" }, { "/", "go to" }, { "tab", "focus" }, { "z", "raise" },
+    { "m", "meter" },   { "?", "help" },  { "q", "quit" },
 };
 
 static const char *const HELP_LINES[] = {
     "↑ ↓ or j k     move the selection",
     "Tab Shift-Tab  move focus",
+    "/              go to a sample by number",
     "z              raise card A above B",
     "m              move the meter",
     "Enter or Esc   close this help",
@@ -85,13 +88,16 @@ typedef struct {
     Arena *scratch;
     Tui *ui;
     Readings readings;
-    TuiHint hints[countof(HINT_TEXT)];
+    TuiHint hints_text[countof(HINT_TEXT)];
     Element samples;
     Element card_a;
     Element card_b;
     Element meter;
     Element help;
     Element toast;
+    Element hints;
+    Element finder; // "go to" and its field, in place of the hints
+    Element field;
 } Demo;
 
 typedef enum { ACTION_NONE, ACTION_QUIT, ACTION_SUSPEND } Action;
@@ -149,6 +155,36 @@ static bool is_char(const Event *event, uint32_t codepoint)
     return event->key == KEY_CHAR && !event->ctrl && !event->alt && event->codepoint == codepoint;
 }
 
+// show_finder swaps the hints for the finder, or back, moving focus along.
+static void show_finder(Demo *demo, bool shown)
+{
+    element_set_hidden(demo->hints, shown);
+    element_set_hidden(demo->finder, !shown);
+    tui_field_set_text(demo->field, S(""));
+    Error focused = element_focus(shown ? demo->field : demo->samples, nullptr);
+    assert(focused == ERR_OK);
+}
+
+// finder_event goes to the sample typed on Enter, and closes the finder on
+// Enter or Escape.
+static bool finder_event(Element self, const Event *event, void *state)
+{
+    Demo *demo = state;
+    if (event->key != KEY_ENTER && event->key != KEY_ESCAPE) {
+        return false;
+    }
+    char number[8] = { 0 };
+    String text = tui_field_text(demo->field);
+    memcpy(number, text.data, text.len < sizeof number - 1 ? text.len : sizeof number - 1);
+    long sample = strtol(number, nullptr, 10);
+    if (event->key == KEY_ENTER && sample >= 1 && sample <= SAMPLE_COUNT) {
+        tui_list_select(demo->samples, (size_t)sample - 1);
+        sample_changed(demo->samples, (size_t)sample - 1, demo);
+    }
+    show_finder(demo, false);
+    return true;
+}
+
 static bool workspace_event(Element self, const Event *event, void *state)
 {
     Demo *demo = state;
@@ -165,6 +201,10 @@ static bool workspace_event(Element self, const Event *event, void *state)
     }
     if (is_char(event, '?')) {
         return tui_present(demo->help, nullptr) == ERR_OK;
+    }
+    if (is_char(event, '/')) {
+        show_finder(demo, true);
+        return true;
     }
     return false;
 }
@@ -253,11 +293,18 @@ static Demo *demo_create(Arena *arena, ColorDepth depth)
     });
 
     for (size_t i = 0; i < countof(HINT_TEXT); i++) {
-        demo->hints[i] = (TuiHint){ S(HINT_TEXT[i][0]), S(HINT_TEXT[i][1]) };
+        demo->hints_text[i] = (TuiHint){ S(HINT_TEXT[i][0]), S(HINT_TEXT[i][1]) };
     }
-    Element hints = tui_hints_create(demo->ui, (ElementSpec){ .height = tui_fit() }, demo->hints,
-                                     countof(demo->hints));
-    added = element_add(root, hints, nullptr);
+    Element footer = attach(root, (ElementSpec){ .height = tui_fit() });
+    demo->hints = tui_hints_create(demo->ui, (ElementSpec){ .height = tui_fit() }, demo->hints_text,
+                                   countof(demo->hints_text));
+    added = element_add(footer, demo->hints, nullptr);
+    assert(added == ERR_OK);
+    demo->finder = attach(footer, (ElementSpec){ .flow = FLOW_ROW, .height = tui_fit(), .hidden = true,
+                                                 .ops = { .event = finder_event }, .state = demo });
+    attach(demo->finder, (ElementSpec){ .width = tui_fit(), .height = tui_fit(), .text = S("go to sample ") });
+    demo->field = tui_field_create(demo->ui, (ElementSpec){ .height = tui_fit() }, (TuiFieldSpec){ .capacity = 4 });
+    added = element_add(demo->finder, demo->field, nullptr);
     assert(added == ERR_OK);
 
     demo->help = tui_dialog_create(demo->ui, (TuiDialogSpec){ .title = S("help"), .width = tui_fit(),

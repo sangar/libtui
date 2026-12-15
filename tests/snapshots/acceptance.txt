@@ -21,4 +21,4 @@
 │  prøve 20   14     ││                               ╭───────────────────────╮│
 │  prøve 21   51     ││                               │ meter moved to card B ││
 ╰────────────────────╯╰───────────────────────────────╰───────────────────────╯╯
-↑↓ select  tab focus  z raise  m meter  ? help  q quit
+↑↓ select  / go to  tab focus  z raise  m meter  ? help  q quit

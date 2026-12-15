@@ -156,3 +156,31 @@ static void test_toast(Test *test)
     check(test, !frame(&f), "nothing changes with time after");
     fixture_end(&f);
 }
+
+static void record_text(Element field, String text, void *state)
+{
+    *(unsigned *)state += 1;
+}
+
+static void test_field(Test *test)
+{
+    Fixture f = fixture_start(6, 1);
+    unsigned changes = 0;
+    Element field = tui_field_create(f.ui, (ElementSpec){ 0 },
+                                     (TuiFieldSpec){ .capacity = 8, .changed = record_text, .state = &changes });
+    check(test, element_add(f.root, field, nullptr) == ERR_OK, "add the field");
+    tui_dispatch(f.ui, f.scratch, &(Event){ .key = KEY_CHAR, .codepoint = U'ø', .base = U'ø' });
+    tui_dispatch(f.ui, f.scratch, &(Event){ .key = KEY_PASTE, .raw = S("\x1b[200~l\ne\x1b[201~") });
+    check_str(test, tui_field_text(field), S("øle"), "typing and a paste go on the end, without controls");
+    tui_dispatch(f.ui, f.scratch, &(Event){ .key = KEY_PASTE, .raw = S("\x1b[200~abcdef\x1b[201~") });
+    check_str(test, tui_field_text(field), S("øleabcd"), "as much as fits");
+    frame(&f);
+    check_str(test, row_text(&f, 0), S("eabcd█"), "the end shows, with the cursor after it");
+    for (int i = 0; i < 5; i++) {
+        tui_dispatch(f.ui, f.scratch, &(Event){ .key = KEY_BACKSPACE });
+    }
+    check_str(test, tui_field_text(field), S("øl"), "Backspace takes back whole characters");
+    check(test, changes == 8, "each edit is told");
+    check(test, !tui_dispatch(f.ui, f.scratch, &(Event){ .key = KEY_ENTER }), "Enter goes on");
+    fixture_end(&f);
+}

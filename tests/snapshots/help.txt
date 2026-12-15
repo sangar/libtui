@@ -3,22 +3,22 @@
 │  prøve 02   48     ┃│  ╭┤ Card A ├──────────╮                                │
 │  prøve 03   85     ┃│  │reading  11         │                                │
 │  prøve 04   22     ┃│  │■■··················│                                │
-│  prøve 05   59    ┏┫ help ┣━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓                    │
-│  prøve 06   96    ┃                                     ┃                    │
-│  prøve 07   33    ┃ ↑ ↓ or j k     move the selection   ┃                    │
-│  prøve 08   70    ┃ Tab Shift-Tab  move focus           ┃                    │
-│  prøve 09    7    ┃ z              raise card A above B ┃                    │
-│  prøve 10   44    ┃ m              move the meter       ┃                    │
-│  prøve 11   81    ┃ Enter or Esc   close this help      ┃                    │
-│  prøve 12   18    ┃ q or Ctrl-C    quit, Ctrl-Z suspend ┃                    │
-│  prøve 13   55    ┃ ┌─────┐                             ┃                    │
-│  prøve 14   92    ┃ │Close│                             ┃                    │
-│  prøve 15   29    ┃ └─────┘                             ┃                    │
-│  prøve 16   66    ┃                                     ┃                    │
-│  prøve 17    3    ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛                    │
-│  prøve 18   40     ││                                                        │
+│  prøve 05   59  ┏┫ help ┣━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓                  │
+│  prøve 06   96  ┃                                         ┃                  │
+│  prøve 07   33  ┃ ↑ ↓ or j k     move the selection       ┃                  │
+│  prøve 08   70  ┃ Tab Shift-Tab  move focus               ┃                  │
+│  prøve 09    7  ┃ /              go to a sample by number ┃                  │
+│  prøve 10   44  ┃ z              raise card A above B     ┃                  │
+│  prøve 11   81  ┃ m              move the meter           ┃                  │
+│  prøve 12   18  ┃ Enter or Esc   close this help          ┃                  │
+│  prøve 13   55  ┃ q or Ctrl-C    quit, Ctrl-Z suspend     ┃                  │
+│  prøve 14   92  ┃ ┌─────┐                                 ┃                  │
+│  prøve 15   29  ┃ │Close│                                 ┃                  │
+│  prøve 16   66  ┃ └─────┘                                 ┃                  │
+│  prøve 17    3  ┃                                         ┃                  │
+│  prøve 18   40  ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛                  │
 │  prøve 19   77     ││                                                        │
 │  prøve 20   14     ││                                                        │
 │  prøve 21   51     ││                                                        │
 ╰────────────────────╯╰────────────────────────────────────────────────────────╯
-↑↓ select  tab focus  z raise  m meter  ? help  q quit
+↑↓ select  / go to  tab focus  z raise  m meter  ? help  q quit

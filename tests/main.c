@@ -14,6 +14,7 @@
 #include "tui/dialog.h"
 #include "tui/draw.h"
 #include "tui/element.h"
+#include "tui/field.h"
 #include "tui/hints.h"
 #include "tui/input.h"
 #include "tui/layout.h"
@@ -258,6 +259,7 @@ static const TestCase CASES[] = {
     { "hints that do not fit are left out from the end", test_hints_drop_from_the_end },
     { "a dialog shades the screen, takes focus and leaves on Escape", test_dialog },
     { "a toast fades in, shows and leaves with time", test_toast },
+    { "a field takes typing, pastes and Backspace", test_field },
 };
 
 int main(void)
