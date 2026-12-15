@@ -17,7 +17,6 @@ enum {
 typedef struct LogState {
     const LogBuffer *log;
     TuiLogPosition *position;
-    const Rgb *ansi;
     String search;
     bool filter;
     String placeholder;
@@ -288,7 +287,7 @@ static void log_paint(Canvas *canvas, const void *state)
     ArenaMark mark = arena_mark(canvas->scratch);
     Brush text = tui_brush(ui, ui->theme.text);
     LogPaint paint = { .canvas = canvas, .view = view, .area = area, .remaining = area.height,
-                       .style = { text.fg, text.attrs, view->ansi }, .search = lowered(canvas->scratch, view->search) };
+                       .style = { text.fg, text.attrs, ui->themed ? ui->theme.ansi : nullptr }, .search = lowered(canvas->scratch, view->search) };
     if (!position->held && partial.len > 0 && shown(view, canvas->scratch, partial)) {
         int y = draw_line_up(&paint, partial);
         if (view->cursor) {
@@ -321,10 +320,10 @@ static void log_paint(Canvas *canvas, const void *state)
 
 // ---- the view ----
 
-Element tui_log_create(Tui *ui, ElementSpec spec, const Rgb *ansi)
+Element tui_log_create(Tui *ui, ElementSpec spec)
 {
     LogState *state = arena_push(ui->arena, sizeof *state);
-    *state = (LogState){ .ansi = ansi };
+    *state = (LogState){ 0 };
     spec.focusable = true;
     spec.ops = (ElementOps){ .paint = log_paint, .event = log_event };
     spec.state = state;
