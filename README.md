@@ -16,7 +16,6 @@ else rewrites it. `tui/session.h` runs the tree on the terminal: it sets the
 modes, runs the loop, suspends on Ctrl-Z and restores the terminal however the
 run ends. libmc keeps what moves bytes to and from a terminal: raw mode,
 input, colours and escapes.
-[POC.md](POC.md) is the design and [PLAN.md](PLAN.md) the implementation plan.
 
 ## Profile
 

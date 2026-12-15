@@ -177,7 +177,7 @@ static bool record_hit(Element self, const Event *event, void *state)
     return true;
 }
 
-// Workspace is the demo's tree of POC.md without its samples, meter and help.
+// Workspace is the demo's tree without its samples, meter and help.
 typedef struct {
     Element workspace;
     Element samples;
