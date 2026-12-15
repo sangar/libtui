@@ -14,6 +14,10 @@ TuiSize canvas_size(const Canvas *canvas);
 // while the paint callback runs: they count from the canvas's top-left, reach
 // only the part that shows, and screen_width and screen_height are canvas_size's.
 Screen *canvas_screen(Canvas *canvas);
+// canvas_animate asks for another frame: what this paint shows changes with
+// time, so tui_animating reports true until a frame paints without asking.
+// An element hidden or clipped out of view does not paint, and so stops asking.
+void canvas_animate(const Canvas *canvas);
 // canvas_fill blanks rect on the background the element paints over: that of
 // the nearest opaque element from it up, or the theme's, or without a theme
 // the terminal's own.

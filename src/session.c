@@ -76,7 +76,6 @@ Error tui_session_open(Arena *arena, TuiSessionModes modes, TuiSession **opened,
         .modes_on = modes_on(arena, modes),
         .modes_off = modes_off(arena, modes),
     };
-    session->screen = screen_create(session->depth);
     Error result = terminal_open(&session->terminal, err);
     if (result == ERR_OK) {
         result = signal_watch_start(on_signal, session, &session->watch, err);
@@ -88,7 +87,6 @@ Error tui_session_open(Arena *arena, TuiSessionModes modes, TuiSession **opened,
         tui_session_close(session);
         return result;
     }
-    resize_screen(session);
     *opened = session;
     return ERR_OK;
 }
@@ -104,7 +102,6 @@ void tui_session_close(TuiSession *session)
         terminal_close(session->terminal);
     }
     signals_restore(session->signal_mask);
-    screen_destroy(session->screen);
     arena_destroy(session->scratch);
 }
 
@@ -207,16 +204,31 @@ static int sooner(int wait_ms, int64_t deadline_ms)
     return wait_ms >= 0 && wait_ms < until ? wait_ms : until;
 }
 
+// frame_due_ms is when the next frame is due: frame_ms after the last when one
+// is owed, animate_ms after it when only ui's animation asks, and never, as
+// INT64_MAX, otherwise.
+static int64_t frame_due_ms(const Tui *ui, bool owed, int64_t last_frame_ms, int frame_ms, int animate_ms)
+{
+    return owed ? last_frame_ms + frame_ms : tui_animating(ui) ? last_frame_ms + animate_ms : INT64_MAX;
+}
+
 Error tui_session_run(TuiSession *session, Tui *ui, TuiSessionLoop loop, Err *err)
 {
-    int frame_ms = 1000 / (loop.max_fps > 0 ? loop.max_fps : DEFAULT_FPS);
+    int max_fps = loop.max_fps > 0 ? loop.max_fps : DEFAULT_FPS;
+    int animate_fps = loop.animate_fps > 0 && loop.animate_fps < max_fps ? loop.animate_fps : max_fps;
+    int frame_ms = 1000 / max_fps;
+    int animate_ms = 1000 / animate_fps;
+    session->screen = screen_create(ui->depth);
+    resize_screen(session);
+    tui_mark(ui, WORK_PAINT); // the new screen is blank
     int64_t last_frame_ms = clock_ms();
     int64_t next_tick_ms = last_frame_ms + loop.tick_ms;
     tui_set_time(ui, last_frame_ms);
     Error result = present(session, ui, loop, err);
     bool owed = false;
     while (result == ERR_OK && !session->quitting) {
-        int wait_ms = owed || tui_animating(ui) ? sooner(-1, last_frame_ms + frame_ms) : -1;
+        int64_t due_ms = frame_due_ms(ui, owed, last_frame_ms, frame_ms, animate_ms);
+        int wait_ms = due_ms != INT64_MAX ? sooner(-1, due_ms) : -1;
         wait_ms = loop.tick_ms > 0 ? sooner(wait_ms, next_tick_ms) : wait_ms;
         TerminalReady ready = terminal_wait(session->terminal, wait_ms);
         int64_t now_ms = clock_ms();
@@ -233,12 +245,14 @@ Error tui_session_run(TuiSession *session, Tui *ui, TuiSessionLoop loop, Err *er
                 result = loop.tick(session, loop.context, err);
             }
         }
-        if (result == ERR_OK && !session->quitting && (owed || tui_animating(ui)) &&
-            now_ms - last_frame_ms >= frame_ms) {
+        if (result == ERR_OK && !session->quitting &&
+            now_ms >= frame_due_ms(ui, owed, last_frame_ms, frame_ms, animate_ms)) {
             last_frame_ms = now_ms;
             owed = false;
             result = present(session, ui, loop, err);
         }
     }
+    screen_destroy(session->screen);
+    session->screen = nullptr;
     return result;
 }

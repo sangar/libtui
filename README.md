@@ -13,8 +13,8 @@ builds widgets, each an element: a list, hints, a dialog, a toast, a text
 field and a log view. `tui/theme.h` ships five themes (tokyo-night, dracula,
 nord, gruvbox, catppuccin), reads theme files and follows one as something
 else rewrites it. `tui/session.h` runs the tree on the terminal: it sets the
-modes, runs the loop, suspends on Ctrl-Z and restores the terminal however the
-run ends. libmc keeps what moves bytes to and from a terminal: raw mode,
+modes, runs the loop at the tree's colour depth, draws animation at a rate of
+its own, suspends on Ctrl-Z and restores the terminal however the run ends. libmc keeps what moves bytes to and from a terminal: raw mode,
 input, colours and escapes.
 
 ## Profile

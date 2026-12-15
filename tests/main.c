@@ -245,6 +245,7 @@ static const TestCase CASES[] = {
     { "an identical render writes nothing", test_identical_render },
     { "the backdrop dims without colours", test_backdrop_dims },
     { "a paint callback draws on the screen in its own coordinates", test_screen_in_a_paint_callback },
+    { "a paint that animates asks for frames while it shows", test_animation_asks_for_frames },
     { "elements draw in the theme", test_theme_colours },
     { "an element's border words and colours change", test_border_words },
     { "focus without a colour is a heavy border", test_heavy_focus },
@@ -287,6 +288,9 @@ static const TestCase CASES[] = {
     { "a session leaves Ctrl-C and Ctrl-Z to the app first", test_session_leaves_ctrl_c_and_z_to_the_app },
     { "a session ticks and wakes within its frame cap", test_session_ticks_and_wakes_within_its_frame_cap },
     { "a session repaints after a resize and back", test_session_repaints_after_a_resize_and_back },
+    { "a session animates at its own rate and answers input at its cap", test_session_animates_at_its_own_rate },
+    { "a session draws at the tree's colour depth", test_session_draws_at_the_trees_depth },
+    { "a session runs again on the same tree", test_session_runs_again_on_the_same_tree },
 };
 
 int main(int argc, char **argv)

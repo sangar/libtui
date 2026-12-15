@@ -7,7 +7,8 @@ enum {
     SESSION_DEADLINE_MS = 5000,
     CHILD_RUN_MS = 300,    // how long the tick and busy children run
     CHILD_TICK_MS = 5,     // the tick child's interval
-    CHILD_MAX_FPS = 20,    // the tick and busy children's cap: a frame every 50 ms
+    CHILD_MAX_FPS = 20,    // the tick, busy and animate children's cap: a frame every 50 ms
+    CHILD_ANIMATE_FPS = 2, // the animate child's cap while only animating: a frame every 500 ms
     CHILD_FAILED = 3,      // a check in the child failed
     CHILD_NO_TERMINAL = 2, // the session did not open, and the mask is back
     CHILD_MASK_CHANGED = 4,
@@ -25,6 +26,10 @@ static const char SESSION_MODES_OFF[] = ANSI_PASTE_OFF ANSI_MOUSE_OFF ANSI_RESET
 //   busy      as tick, but only a thread waking it every millisecond makes turns
 //   mask      starts with SIGHUP and SIGUSR1 blocked and quits from its first draw
 //   resize    draws once a second and quits from its second draw
+//   animate   animates, and quits at the animation frame after the frame for x
+//   depth     detects true colour, draws in 256 colours and quits from its first draw
+//   twice     runs twice on the same tree, quitting from each first draw
+//   clamp     animates for CHILD_RUN_MS asking for 1000 frames a second, capped at CHILD_MAX_FPS
 typedef struct {
     const char *mode;
     TuiSession *session;
@@ -38,6 +43,11 @@ typedef struct {
     int64_t longest_gap_ms;
     bool saw_q;
     atomic_bool waking;
+    ColorDepth detected;
+    int64_t key_ms;           // when x came
+    int64_t key_frame_ms;     // when the frame after it was drawn
+    int64_t last_frame_ms;
+    int64_t animation_gap_ms; // from that frame to the next, which only the animation asks for
 } Child;
 
 static int64_t session_clock_ms(void)
@@ -60,6 +70,10 @@ static bool child_event(TuiSession *session, const Event *event, void *context)
     if (event->key == KEY_CHAR && !control && event->codepoint == 'q') {
         child->saw_q = true;
         tui_session_quit(session);
+        return true;
+    }
+    if (event->key == KEY_CHAR && !control && event->codepoint == 'x') {
+        child->key_ms = session_clock_ms();
         return true;
     }
     return tui_dispatch(child->ui, child->arena, event);
@@ -85,12 +99,33 @@ static bool child_event(TuiSession *session, const Event *event, void *context)
     return ERR_OK;
 }
 
+// time_animate_frames times the frame after x and the animation frame after that, then quits.
+static void time_animate_frames(Child *child)
+{
+    int64_t now = session_clock_ms();
+    if (child->key_frame_ms != 0) {
+        child->animation_gap_ms = now - child->last_frame_ms;
+        tui_session_quit(child->session);
+    } else if (child->key_ms != 0) {
+        child->key_frame_ms = now;
+    }
+    child->last_frame_ms = now;
+}
+
 static void child_draw(Screen *screen, void *context)
 {
     Child *child = context;
     tui_frame(child->ui, child->arena, screen);
     child->frames++;
-    if ((child_is(child, "mask") && child->frames == 1) || (child_is(child, "resize") && child->frames == 2)) {
+    bool first_quits = child_is(child, "mask") || child_is(child, "depth");
+    if ((first_quits && child->frames == 1) || (child_is(child, "resize") && child->frames == 2) ||
+        child_is(child, "twice")) {
+        tui_session_quit(child->session);
+    }
+    if (child_is(child, "animate")) {
+        time_animate_frames(child);
+    }
+    if (child_is(child, "clamp") && session_clock_ms() - child->started_ms >= CHILD_RUN_MS) {
         tui_session_quit(child->session);
     }
 }
@@ -122,6 +157,13 @@ static TuiSessionLoop child_loop(Child *child)
         loop.max_fps = CHILD_MAX_FPS;
     } else if (child_is(child, "resize")) {
         loop.max_fps = 1;
+    } else if (child_is(child, "animate")) {
+        loop.event = child_event;
+        loop.max_fps = CHILD_MAX_FPS;
+        loop.animate_fps = CHILD_ANIMATE_FPS;
+    } else if (child_is(child, "clamp")) {
+        loop.max_fps = CHILD_MAX_FPS;
+        loop.animate_fps = 1000;
     }
     return loop;
 }
@@ -140,6 +182,16 @@ static bool child_kept_to_its_mode(const Child *child)
     }
     if (child_is(child, "busy")) {
         return child->ticks >= 50 && child->frames <= frame_cap;
+    }
+    if (child_is(child, "animate")) {
+        return child->key_ms != 0 && child->key_frame_ms - child->key_ms <= 3 * 1000 / CHILD_MAX_FPS &&
+               child->animation_gap_ms >= 1000 / CHILD_ANIMATE_FPS - 1000 / CHILD_MAX_FPS;
+    }
+    if (child_is(child, "depth")) {
+        return child->detected == COLOR_DEPTH_TRUE;
+    }
+    if (child_is(child, "clamp")) {
+        return child->frames <= frame_cap;
     }
     return true;
 }
@@ -175,12 +227,21 @@ static int session_child(const char *mode)
     blocked_signals(&before);
     Err err = { 0 };
     TuiSessionModes modes = { .mouse = true, .paste = true };
-    Error opened = tui_session_open(child.arena, modes, &child.session, &err);
+    Error opened = child_is(&child, "depth") ? env_set(S("COLORTERM"), S("truecolor"), &err) : ERR_OK;
+    if (opened == ERR_OK) {
+        opened = tui_session_open(child.arena, modes, &child.session, &err);
+    }
     Error result = opened;
     bool kept = true;
     if (opened == ERR_OK) {
-        child.ui = tui_create(child.arena, tui_session_depth(child.session));
+        child.detected = tui_session_depth(child.session);
+        child.ui = tui_create(child.arena, child_is(&child, "depth") ? COLOR_DEPTH_256 : child.detected);
+        tui_set_theme(child.ui, child_is(&child, "depth") ? tui_theme_at(0) : nullptr);
         result = element_add(tui_root(child.ui), element_create(child.ui, (ElementSpec){ .text = S("ready") }), &err);
+        if (result == ERR_OK && (child_is(&child, "animate") || child_is(&child, "clamp"))) {
+            ElementSpec spinning = { .height = tui_cells(1), .ops = { .paint = spin } };
+            result = element_add(tui_root(child.ui), element_create(child.ui, spinning), &err);
+        }
         Thread waker;
         bool waking = child_is(&child, "busy") && result == ERR_OK;
         atomic_init(&child.waking, waking);
@@ -190,6 +251,9 @@ static int session_child(const char *mode)
         }
         child.started_ms = session_clock_ms();
         if (result == ERR_OK) {
+            result = tui_session_run(child.session, child.ui, child_loop(&child), &err);
+        }
+        if (result == ERR_OK && child_is(&child, "twice")) {
             result = tui_session_run(child.session, child.ui, child_loop(&child), &err);
         }
         if (waking) {
@@ -321,6 +385,28 @@ static void test_session_ticks_and_wakes_within_its_frame_cap(Test *test)
           "ticks come at their interval without input, and frames stay within the cap");
     check(test, end_session(test, "busy", END_ALONE, S("")).exit_code == 0,
           "another thread wakes the run before the next tick, and frames stay within the cap");
+}
+
+static void test_session_animates_at_its_own_rate(Test *test)
+{
+    check(test, end_session(test, "animate", END_TYPING, S("x")).exit_code == 0,
+          "animation alone draws at animate_fps, and a key brings the next frame at max_fps");
+    check(test, end_session(test, "clamp", END_ALONE, S("")).exit_code == 0, "animate_fps stays within max_fps");
+}
+
+static void test_session_runs_again_on_the_same_tree(Test *test)
+{
+    SessionEnd end = end_session(test, "twice", END_ALONE, S(""));
+    check(test, end.exit_code == 0, "both runs end");
+    check(test, count_of(end.output, S("ready")) == 2, "the second run draws the tree on its new screen");
+}
+
+static void test_session_draws_at_the_trees_depth(Test *test)
+{
+    SessionEnd end = end_session(test, "depth", END_ALONE, S(""));
+    check(test, end.exit_code == 0, "the terminal is detected as true colour");
+    check(test, str_contains(end.output, S("48;5;")) && !str_contains(end.output, S("48;2;")),
+          "the screen draws in the tree's 256 colours");
 }
 
 static void test_session_repaints_after_a_resize_and_back(Test *test)

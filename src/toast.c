@@ -36,12 +36,12 @@ static TuiSize toast_measure(const void *state)
 static void toast_paint(Canvas *canvas, const void *state)
 {
     const ToastState *toast = state;
-    Tui *ui = canvas->element.owner;
+    const Tui *ui = canvas->element.owner;
     float age = (float)(ui->now_ms - toast->shown_ms);
     if (toast->len == 0 || age < 0 || age >= (float)TUI_TOAST_MS) {
         return;
     }
-    ui->animating = true;
+    canvas_animate(canvas);
     TuiSize size = canvas_size(canvas);
     Rect rect = { 0, 0, size.width, size.height };
     Screen *screen = canvas->screen;

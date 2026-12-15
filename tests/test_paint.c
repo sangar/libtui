@@ -40,6 +40,33 @@ static void test_screen_in_a_paint_callback(Test *test)
     fixture_end(&f);
 }
 
+// spin asks for frames, as an animation does.
+static void spin(Canvas *canvas, const void *state)
+{
+    canvas_animate(canvas);
+}
+
+static void test_animation_asks_for_frames(Test *test)
+{
+    Fixture f = fixture_start(20, 8);
+    Element window = add(test, f.root, (ElementSpec){ .position = TUI_ABSOLUTE, .width = tui_cells(4),
+                                                      .height = tui_cells(2) });
+    Element spinner = add(test, window, (ElementSpec){ .position = TUI_ABSOLUTE, .width = tui_cells(2),
+                                                       .height = tui_cells(1), .ops = { .paint = spin } });
+    frame(&f);
+    check(test, tui_animating(f.ui), "a paint that animates asks for frames");
+    element_set_offset(spinner, 10, 0);
+    frame(&f);
+    check(test, !tui_animating(f.ui), "clipped out of view, it stops");
+    element_set_offset(spinner, 0, 0);
+    frame(&f);
+    check(test, tui_animating(f.ui), "back in view, it asks again");
+    element_set_hidden(spinner, true);
+    frame(&f);
+    check(test, !tui_animating(f.ui), "hidden, it stops");
+    fixture_end(&f);
+}
+
 // meter_row is a label in card A on screen row 6, which card B covers from column 37.
 static Element meter_row(Test *test, Workspace w, int z)
 {

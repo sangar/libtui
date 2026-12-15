@@ -74,6 +74,11 @@ Screen *canvas_screen(Canvas *canvas)
     return canvas->screen;
 }
 
+void canvas_animate(const Canvas *canvas)
+{
+    canvas->element.owner->animating = true;
+}
+
 void canvas_fill(Canvas *canvas, Rect rect)
 {
     fill_blank(canvas->element.owner, canvas->screen, rect, canvas->background);
