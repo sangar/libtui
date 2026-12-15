@@ -15,6 +15,7 @@
 #include "tui/element.h"
 #include "tui/input.h"
 #include "tui/layout.h"
+#include "tui/list.h"
 #include "tui/tui.h"
 
 typedef struct {
@@ -197,6 +198,7 @@ static Workspace workspace_build(Test *test, Fixture *f, Hits *hits)
 #include "test_paint.c"
 #include "test_input.c"
 #include "test_screen.c"
+#include "test_widgets.c"
 
 typedef struct {
     const char *name;
@@ -248,6 +250,8 @@ static const TestCase CASES[] = {
     { "the screen fades toward a colour", screen_fades_toward_a_colour },
     { "the screen writes hyperlinks", screen_writes_hyperlinks },
     { "rects hold their cells", rects_hold_their_cells },
+    { "a list moves its selection with keys and keeps it in view", test_list_keys },
+    { "a list takes clicks and the wheel", test_list_pointer },
 };
 
 int main(void)

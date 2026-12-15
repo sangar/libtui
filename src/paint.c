@@ -84,7 +84,7 @@ void draw_thumb(Screen *screen, Element element, size_t first, size_t visible, s
     const Node *node = node_of(element);
     Rect bounds = node->bounds;
     int track = bounds.height - 2;
-    if (total <= visible || track < 2) {
+    if (node->spec.border == BORDER_NONE || total <= visible || track < 2) {
         return;
     }
     int thumb = (int)((size_t)track * visible / total);
@@ -187,10 +187,9 @@ static void paint_element(const Tui *ui, Arena *scratch, Screen *screen, Element
     if (rect_is_empty(clip)) {
         return;
     }
-    Rect viewport = node->viewport;
-    screen_view(screen, viewport.x, viewport.y, viewport.width, viewport.height, clip);
-    Canvas canvas = { .screen = screen, .scratch = scratch, .size = { viewport.width, viewport.height }, .ui = ui,
-                      .background = background_under(element) };
+    Canvas canvas = { .screen = screen, .scratch = scratch, .element = element, .area = node->viewport,
+                      .clip = clip, .background = background_under(element) };
+    canvas_enter(&canvas);
     if (spec->text.len > 0) {
         Brush brush = tui_brush(ui, ui->theme.text);
         canvas_text(&canvas, 0, 0, spec->text, brush.fg, brush.attrs);

@@ -27,6 +27,7 @@
 #include "tui/element.h"
 #include "tui/input.h"
 #include "tui/layout.h"
+#include "tui/list.h"
 #include "tui/screen.h"
 #include "tui/tui.h"
 
@@ -76,10 +77,6 @@ typedef struct {
     Arena *scratch;
     Tui *ui;
     Readings readings;
-    int selected;
-    // label_text holds each sample's label, unselected and selected; the labels borrow it.
-    char label_text[SAMPLE_COUNT][2][LABEL_BYTES];
-    Element labels[SAMPLE_COUNT];
     Element samples;
     Element card_a;
     Element card_b;
@@ -120,53 +117,26 @@ static void meter_paint(Canvas *canvas, const void *state)
 
 // ---- behaviour ----
 
-static void select_sample(Demo *demo, int sample)
+// sample_paint paints one sample of the list: its name and reading.
+static void sample_paint(Canvas *canvas, size_t row, bool selected, const void *state)
 {
-    if (sample < 0 || sample >= SAMPLE_COUNT || sample == demo->selected) {
-        return;
-    }
-    Error unselected = element_set_text(demo->labels[demo->selected], S(demo->label_text[demo->selected][0]), nullptr);
-    Error selected = element_set_text(demo->labels[sample], S(demo->label_text[sample][1]), nullptr);
-    assert(unselected == ERR_OK && selected == ERR_OK);
-    demo->selected = sample;
-    demo->readings.value = reading_of(sample);
+    char line[LABEL_BYTES];
+    snprintf(line, sizeof line, "prøve %02zu  %3d", row + 1, reading_of((int)row));
+    canvas_text(canvas, 2, 0, S(line), selected ? THEME.text : THEME.muted, selected ? ATTR_BOLD : 0);
+}
+
+static void sample_changed(Element list, size_t row, void *state)
+{
+    Demo *demo = state;
+    demo->readings.value = reading_of((int)row);
     demo->readings.peak = demo->readings.value > demo->readings.peak ? demo->readings.value : demo->readings.peak;
     history_push(&demo->readings.history, (float)demo->readings.value);
     element_invalidate(demo->meter, WORK_PAINT);
-
-    int rows = element_frame(demo->samples).height - 2;
-    int scroll = element_scroll(demo->samples);
-    if (sample < scroll) {
-        element_set_scroll(demo->samples, sample);
-    } else if (rows > 0 && sample >= scroll + rows) {
-        element_set_scroll(demo->samples, sample - rows + 1);
-    }
 }
 
 static bool is_char(const Event *event, uint32_t codepoint)
 {
     return event->key == KEY_CHAR && !event->ctrl && !event->alt && event->codepoint == codepoint;
-}
-
-static bool samples_event(Element self, const Event *event, void *state)
-{
-    Demo *demo = state;
-    if (event->key == KEY_UP || is_char(event, 'k')) {
-        select_sample(demo, demo->selected - 1);
-        return true;
-    }
-    if (event->key == KEY_DOWN || is_char(event, 'j')) {
-        select_sample(demo, demo->selected + 1);
-        return true;
-    }
-    if (event->key == KEY_MOUSE && event->mouse == MOUSE_PRESS) {
-        int row = event->y - 1;
-        if (row >= 0 && row < element_frame(self).height - 2) {
-            select_sample(demo, row + element_scroll(self));
-        }
-        return true;
-    }
-    return false;
 }
 
 static bool workspace_event(Element self, const Event *event, void *state)
@@ -249,17 +219,13 @@ static Demo *demo_create(Arena *arena, ColorDepth depth)
 
     Element workspace = attach(root, (ElementSpec){ .flow = FLOW_ROW, .ops = { .event = workspace_event },
                                                     .state = demo });
-    demo->samples = attach(workspace, (ElementSpec){ .width = tui_cells(22), .border = BORDER_ROUNDED,
-                                                     .title = S("samples"), .scroller = true, .focusable = true,
-                                                     .ops = { .event = samples_event }, .state = demo });
-    for (int i = 0; i < SAMPLE_COUNT; i++) {
-        for (int selected = 0; selected < 2; selected++) {
-            snprintf(demo->label_text[i][selected], LABEL_BYTES, "%s prøve %02d  %3d", selected ? ">" : " ", i + 1,
-                     reading_of(i));
-        }
-        demo->labels[i] = attach(demo->samples, (ElementSpec){ .height = tui_fit(), .pass_through = true,
-                                                               .text = S(demo->label_text[i][i == 0]) });
-    }
+    demo->samples = tui_list_create(demo->ui,
+                                    (ElementSpec){ .width = tui_cells(22), .border = BORDER_ROUNDED,
+                                                   .title = S("samples") },
+                                    (TuiListSpec){ .count = SAMPLE_COUNT, .paint_row = sample_paint,
+                                                   .changed = sample_changed, .state = demo });
+    Error added = element_add(workspace, demo->samples, nullptr);
+    assert(added == ERR_OK);
     Element preview = attach(workspace, (ElementSpec){ .border = BORDER_ROUNDED, .title = S("preview"),
                                                        .info = S("z raise · m move") });
     demo->card_a = add_card(preview, 2, 1, 0, "Card A");

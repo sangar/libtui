@@ -46,13 +46,20 @@ struct Tui {
     Element saved_focus; // focus before the modal
 };
 
+// Canvas is the element's content area, or a part of it, on the screen.
 struct Canvas {
-    Screen *screen; // in the view of the element's content
+    Screen *screen;
     Arena *scratch;
-    TuiSize size;
-    const Tui *ui;
+    Element element;
+    Rect area;           // on the screen
+    Rect clip;           // the part of area that shows
     TuiColor background; // what the element paints over
 };
+
+// canvas_enter views the screen through canvas, for drawing in its coordinates.
+void canvas_enter(const Canvas *canvas);
+// canvas_part is the part rect of canvas, in its coordinates, as a canvas of its own.
+Canvas canvas_part(const Canvas *canvas, Rect rect);
 
 // screen_view makes screen_* calls count from (x, y), reach only clip and
 // measure width by height, all in the grid's coordinates, while an element
@@ -74,8 +81,8 @@ typedef struct Brush {
 // tui_brush is color, one of the theme's, or without a theme the terminal's own
 // foreground.
 Brush tui_brush(const Tui *ui, Rgb color);
-// draw_thumb puts a scrollbar thumb on the right border of element, where it
-// shows, for a view of visible items out of total starting at first.
+// draw_thumb puts a scrollbar thumb on the right border of element, if it
+// has one, where it shows, for a view of visible items out of total starting at first.
 void draw_thumb(Screen *screen, Element element, size_t first, size_t visible, size_t total);
 
 // node_of is the element's node, or nullptr for a stale or zero handle. It
