@@ -1,4 +1,4 @@
-╭┤ samples ├─────────╮╭┤ preview ├────────────────────────┤ z raise · m move ├─╮
+╭┤ samples ├───┤ 1 ├─╮╭┤ preview ├────────────────────────┤ z raise · m move ├─╮
 │▎ prøve 01   11     ┃│                                                        │
 │  prøve 02   48     ┃│  ╭┤ Card A ├──────────╮                                │
 │  prøve 03   85     ┃│  │reading  11         │                                │

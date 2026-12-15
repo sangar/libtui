@@ -92,6 +92,7 @@ typedef struct {
     Readings readings;
     TuiHint hints_text[countof(HINT_TEXT)];
     Element samples;
+    char picked[16]; // the samples' info: which is selected
     Element card_a;
     Element card_b;
     Element meter;
@@ -146,9 +147,25 @@ static void sample_paint(Canvas *canvas, size_t row, bool selected, const void *
     canvas_text(canvas, 2, 0, S(line), selected ? THEME.text : THEME.muted, selected ? ATTR_BOLD : 0);
 }
 
+// show_position puts the selected sample's number on the samples' border.
+static void show_position(Demo *demo, size_t row)
+{
+    snprintf(demo->picked, sizeof demo->picked, "%zu", row + 1);
+    element_set_info(demo->samples, S(demo->picked), tui_rgb(THEME.highlight));
+}
+
+// outline_meter colours the border of the card that holds the meter.
+static void outline_meter(Demo *demo)
+{
+    bool in_a = element_equal(element_parent(demo->meter), demo->card_a);
+    element_set_border_color(demo->card_a, in_a ? tui_rgb(THEME.highlight) : (TuiColor){ 0 });
+    element_set_border_color(demo->card_b, in_a ? (TuiColor){ 0 } : tui_rgb(THEME.highlight));
+}
+
 static void sample_changed(Element list, size_t row, void *state)
 {
     Demo *demo = state;
+    show_position(demo, row);
     char line[80];
     snprintf(line, sizeof line, "\x1b[36mprøve %02zu\x1b[0m reads %d\n", row + 1, reading_of((int)row));
     logbuf_write(demo->log, S(line));
@@ -214,7 +231,9 @@ static bool workspace_event(Element self, const Event *event, void *state)
     if (is_char(event, 'm')) {
         bool to_b = element_equal(element_parent(demo->meter), demo->card_a);
         tui_toast_show(demo->toast, S(to_b ? "meter moved to card B" : "meter moved to card A"));
-        return element_add(to_b ? demo->card_b : demo->card_a, demo->meter, nullptr) == ERR_OK;
+        Error moved = element_add(to_b ? demo->card_b : demo->card_a, demo->meter, nullptr);
+        outline_meter(demo);
+        return moved == ERR_OK;
     }
     if (is_char(event, '?')) {
         return tui_present(demo->help, nullptr) == ERR_OK;
@@ -317,6 +336,8 @@ static Demo *demo_create(Arena *arena, ColorDepth depth)
         .ops = { .measure = meter_measure, .paint = meter_paint },
         .state = &demo->readings, .pass_through = true,
     });
+    show_position(demo, 0);
+    outline_meter(demo);
 
     for (size_t i = 0; i < countof(HINT_TEXT); i++) {
         demo->hints_text[i] = (TuiHint){ S(HINT_TEXT[i][0]), S(HINT_TEXT[i][1]) };

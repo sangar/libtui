@@ -233,6 +233,7 @@ static const TestCase CASES[] = {
     { "the backdrop dims without colours", test_backdrop_dims },
     { "a paint callback draws on the screen in its own coordinates", test_screen_in_a_paint_callback },
     { "elements draw in the theme", test_theme_colours },
+    { "an element's border words and colours change", test_border_words },
     { "focus without a colour is a heavy border", test_heavy_focus },
     { "the backdrop shades in colour", test_backdrop_shades },
     { "clicks follow z", test_clicks_follow_z },

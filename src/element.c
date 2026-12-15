@@ -211,6 +211,49 @@ Error element_set_text(Element element, String text, Err *err)
     return ERR_OK;
 }
 
+static bool color_equal(TuiColor a, TuiColor b)
+{
+    return a.set == b.set && (!a.set || rgb_equal(a.rgb, b.rgb));
+}
+
+// set_words replaces words and color, the bytes even when equal: the caller
+// may free the old ones.
+static void set_words(Element element, String *words, TuiColor *color, String new_words, TuiColor new_color)
+{
+    assert(label_is_valid(new_words));
+    bool same = str_equal(*words, new_words) && color_equal(*color, new_color);
+    *words = new_words;
+    *color = new_color;
+    if (!same) {
+        tui_mark(element.owner, WORK_PAINT);
+    }
+}
+
+void element_set_title(Element element, String title, TuiColor color)
+{
+    Node *node = node_of(element);
+    if (node != nullptr) {
+        set_words(element, &node->spec.title, &node->spec.title_color, title, color);
+    }
+}
+
+void element_set_info(Element element, String info, TuiColor color)
+{
+    Node *node = node_of(element);
+    if (node != nullptr) {
+        set_words(element, &node->spec.info, &node->spec.info_color, info, color);
+    }
+}
+
+void element_set_border_color(Element element, TuiColor color)
+{
+    Node *node = node_of(element);
+    if (node != nullptr && !color_equal(node->spec.border_color, color)) {
+        node->spec.border_color = color;
+        tui_mark(element.owner, WORK_PAINT);
+    }
+}
+
 void element_set_scroll(Element element, int y)
 {
     Node *node = node_of(element);
