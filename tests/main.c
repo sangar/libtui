@@ -24,6 +24,7 @@
 #include "tui/headless.h"
 #include "tui/hints.h"
 #include "tui/input.h"
+#include "tui/keys.h"
 #include "tui/layout.h"
 #include "tui/list.h"
 #include "tui/log.h"
@@ -217,6 +218,7 @@ static Workspace workspace_build(Test *test, Fixture *f, Hits *hits)
 #include "test_theme.c"
 #include "test_session.c"
 #include "test_headless.c"
+#include "test_keys.c"
 
 typedef struct {
     const char *name;
@@ -288,6 +290,9 @@ static const TestCase CASES[] = {
     { "a snapshot shows glyphs and styles as text", test_snapshot },
     { "elements ask for a frame at a time, and playing draws them", test_frames_at_a_time },
     { "the colour depth changes", test_depth_changes },
+    { "bindable keys read back as they are spelled", test_key_chords_read_back },
+    { "a key triggers its action, and one bound twice is found", test_key_actions },
+    { "keys have names for scripts", test_key_event_names },
     { "every theme reads back from a theme file", test_themes_read_back },
     { "a theme file needs every colour", test_theme_file_needs_every_colour },
     { "a followed theme file is read again when it changes", test_theme_file_reloads_when_changed },

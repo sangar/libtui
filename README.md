@@ -15,7 +15,8 @@ nord, gruvbox, catppuccin), reads theme files and follows one as something
 else rewrites it. `tui/session.h` runs the tree on the terminal: it sets the
 modes, runs the loop at the tree's colour depth, draws animation at a rate of
 its own, suspends on Ctrl-Z and restores the terminal however the run ends.
-`tui/headless.h` is for tests: it draws frames without a terminal and writes a
+`tui/keys.h` reads, matches and names the keys an application lets its users
+choose. `tui/headless.h` is for tests: it draws frames without a terminal and writes a
 screen as text to compare. libmc keeps what moves bytes to and from a
 terminal: raw mode, input, colours and escapes.
 
