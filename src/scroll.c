@@ -1,5 +1,7 @@
 #include "tui/scroll.h"
 
+#include <stdint.h>
+
 // held_top is the row the held view starts at, counted from the first.
 static int held_top(const TuiScroll *scroll, size_t first, const int *rows)
 {
@@ -11,7 +13,7 @@ static int held_top(const TuiScroll *scroll, size_t first, const int *rows)
     for (size_t i = 0; i < held; i++) {
         top += rows[i];
     }
-    return top + (scroll->rows > 0 ? scroll->row * rows[held] / scroll->rows : 0);
+    return top + (scroll->rows > 0 ? (int)((int64_t)scroll->row * rows[held] / scroll->rows) : 0);
 }
 
 static TuiScroll hold(size_t first, const int *rows, size_t count, int top)

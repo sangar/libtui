@@ -306,6 +306,7 @@ static const TestCase CASES[] = {
     { "text wraps, and the cursor moves between its rows", test_text_wraps },
     { "a scrolled view follows its end or holds its place", test_scroll_follows_and_holds },
     { "a held view keeps its place as entries rewrap and go", test_scroll_keeps_its_place },
+    { "a view holds far down a tall entry", test_scroll_holds_in_a_tall_entry },
     { "a picture keeps its shape in cells", test_image_cells },
     { "kitty gets a picture once and shows what is not covered", test_image_kitty },
     { "pixels are sent again for each frame", test_image_frames },

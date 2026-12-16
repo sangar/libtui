@@ -22,6 +22,14 @@ static void test_scroll_follows_and_holds(Test *test)
           "and at the last row follows again");
 }
 
+static void test_scroll_holds_in_a_tall_entry(Test *test)
+{
+    TuiScroll scroll = { .by = 17 };
+    int rows[] = { 50000 };
+    check(test, scroll_is(tui_scroll_resolve(&scroll, 0, rows, 1, 10), 49973, 10, 17), "the view is far down the entry");
+    check(test, scroll_is(tui_scroll_resolve(&scroll, 0, rows, 1, 10), 49973, 10, 17), "and stays there");
+}
+
 static void test_scroll_keeps_its_place(Test *test)
 {
     TuiScroll scroll = { .by = 8 };
