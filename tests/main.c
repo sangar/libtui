@@ -29,6 +29,7 @@
 #include "tui/list.h"
 #include "tui/log.h"
 #include "tui/theme.h"
+#include "tui/scroll.h"
 #include "tui/session.h"
 #include "tui/text.h"
 #include "tui/toast.h"
@@ -220,6 +221,7 @@ static Workspace workspace_build(Test *test, Fixture *f, Hits *hits)
 #include "test_session.c"
 #include "test_headless.c"
 #include "test_keys.c"
+#include "test_scroll.c"
 #include "test_text.c"
 
 typedef struct {
@@ -300,6 +302,8 @@ static const TestCase CASES[] = {
     { "text takes readline's keys", test_text_keys },
     { "the cursor never stops inside a character", test_text_keeps_characters_whole },
     { "text wraps, and the cursor moves between its rows", test_text_wraps },
+    { "a scrolled view follows its end or holds its place", test_scroll_follows_and_holds },
+    { "a held view keeps its place as entries rewrap and go", test_scroll_keeps_its_place },
     { "every theme reads back from a theme file", test_themes_read_back },
     { "a theme file needs every colour", test_theme_file_needs_every_colour },
     { "a followed theme file is read again when it changes", test_theme_file_reloads_when_changed },
