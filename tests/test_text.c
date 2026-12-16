@@ -110,8 +110,10 @@ static void test_text_wraps(Test *test)
     check(test, boundary.cursor_row == 1 && boundary.cursor_column == 0, "where a row wraps it starts the next");
     TuiTextLayout wide = tui_text_layout(test->arena, S("日本語"), 0, 5);
     check(test, wide.count == 2 && wide.rows[0].end == 6, "a wide character is not split across the edge");
-    TuiTextLayout joined = tui_text_layout(test->arena, S("ab👋🏽"), 0, 4);
+    TuiTextLayout joined = tui_text_layout(test->arena, S("ab👋🏽"), 0, 3);
     check(test, joined.count == 2 && joined.rows[0].end == 2, "nor is an emoji from its skin tone");
+    TuiTextLayout fits = tui_text_layout(test->arena, S("ab👋🏽"), strlen("ab👋🏽"), 4);
+    check(test, fits.count == 1 && fits.cursor_column == 4, "which takes the two columns it is drawn in");
     check(test, tui_text_offset_at(text, end, 0, 9) == 4 && tui_text_offset_at(text, end, 1, 9) == 6 &&
                     tui_text_offset_at(text, end, 2, 1) == 7 && tui_text_offset_at(text, end, 2, 2) == 10,
           "a column falls on a character, at most the last of a row that wraps");

@@ -36,7 +36,7 @@ bool label_is_valid(String text)
 int label_width(Arena *scratch, String text)
 {
     ArenaMark mark = arena_mark(scratch);
-    int width = (int)utf8_width(unicode_nfc(scratch, text));
+    int width = (int)unicode_width(unicode_nfc(scratch, text));
     arena_release(mark);
     return width;
 }
@@ -90,14 +90,22 @@ void canvas_fill(Canvas *canvas, Rect rect)
     fill_blank(canvas->element.owner, canvas->screen, rect, canvas->background);
 }
 
+// draw_character draws one character, unless the canvas cuts it, and returns
+// the columns it spans.
+static int draw_character(Canvas *canvas, int x, int y, String character, Rgb fg, uint8_t attrs)
+{
+    int width = (int)unicode_width(character);
+    if (width > 0 && screen_cell(canvas->screen, x, y) != nullptr &&
+        screen_cell(canvas->screen, x + width - 1, y) != nullptr) {
+        screen_text(canvas->screen, x, y, width, character, fg, attrs);
+    }
+    return width;
+}
+
 void canvas_glyph(Canvas *canvas, int x, int y, uint32_t glyph, Rgb fg, uint8_t attrs)
 {
-    int width = utf8_codepoint_width(glyph);
-    if (width == 0 || screen_cell(canvas->screen, x, y) == nullptr ||
-        screen_cell(canvas->screen, x + width - 1, y) == nullptr) {
-        return;
-    }
-    screen_glyph(canvas->screen, x, y, glyph, fg, attrs);
+    char bytes[UTF8_MAX_BYTES];
+    draw_character(canvas, x, y, (String){ bytes, utf8_encode(glyph, bytes) }, fg, attrs);
 }
 
 int canvas_text(Canvas *canvas, int x, int y, String text, Rgb fg, uint8_t attrs)
@@ -105,12 +113,10 @@ int canvas_text(Canvas *canvas, int x, int y, String text, Rgb fg, uint8_t attrs
     ArenaMark mark = arena_mark(canvas->scratch);
     String normalised = unicode_nfc(canvas->scratch, text);
     int column = x;
-    size_t position = 0;
-    while (position < normalised.len) {
-        uint32_t codepoint;
-        utf8_decode(normalised, &position, &codepoint);
-        canvas_glyph(canvas, column, y, codepoint, fg, attrs);
-        column += utf8_codepoint_width(codepoint);
+    for (size_t at = 0; at < normalised.len;) {
+        size_t next = unicode_grapheme_next(normalised, at);
+        column += draw_character(canvas, column, y, str_slice(normalised, at, next), fg, attrs);
+        at = next;
     }
     arena_release(mark);
     return column - x;

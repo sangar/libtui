@@ -11,6 +11,8 @@ static String render_screen(Test *test, Screen *screen)
     return str_builder_finish(&out);
 }
 
+static String screen_row(Test *test, Screen *screen, int y);
+
 static void draw_text(Screen *screen, const char *text)
 {
     screen_paint(screen, (Rect) { 0, 0, screen_width(screen), screen_height(screen) }, BLACK);
@@ -53,6 +55,86 @@ static void screen_keeps_wide_glyphs_whole(Test *test)
     screen_destroy(screen);
 }
 
+#define ZWJ "\xE2\x80\x8D"
+#define RING "\xCC\x8A"
+#define FAMILY "👨" ZWJ "👩" ZWJ "👧"
+
+static void screen_draws_joined_characters(Test *test)
+{
+    Screen *screen = screen_create(COLOR_DEPTH_NONE);
+    screen_resize(screen, 10, 1);
+    String text = S("bla" RING FAMILY "👋🏽🇳🇴x");
+    check(test, screen_text(screen, 0, 0, 10, text, WHITE, 0) == 10, "a character takes its columns once");
+    check_str(test, screen_row(test, screen, 0), text, "and keeps every code point");
+    check(test, screen_cell(screen, 2, 0)->glyph == 'a' && screen_cell(screen, 3, 0)->glyph == U'👨' &&
+                    screen_cell(screen, 4, 0)->glyph == 0,
+          "its first is the cell's glyph");
+    String first = render_screen(test, screen);
+    check(test, str_contains(first, S("a" RING)) && str_contains(first, S(FAMILY)) && str_contains(first, S("🇳🇴")),
+          "the terminal gets it whole");
+    check(test, render_screen(test, screen).len == 0, "an unchanged frame writes nothing");
+    screen_text(screen, 2, 0, 1, S("a\xCC\x81"), WHITE, 0);
+    check_str(test, render_screen(test, screen), S("\x1b[1;3H\x1b[0m\x1b[1Xa\xCC\x81"), "another accent on the same letter shows");
+    screen_cell(screen, 2, 0)->glyph = 'o';
+    check_str(test, render_screen(test, screen), S("\x1b[1;3H\x1b[0m\x1b[1Xo"), "a glyph put in its cell replaces it");
+    screen_glyph(screen, 4, 0, '|', WHITE, 0);
+    check(test, screen_cell(screen, 3, 0)->glyph == ' ', "covering half of it blanks the rest");
+    screen_destroy(screen);
+}
+
+// A terminal that does not join the family draws it over the four columns
+// after its own two.
+static void screen_restores_what_an_unjoined_character_covers(Test *test)
+{
+    Screen *screen = screen_create(COLOR_DEPTH_NONE);
+    screen_resize(screen, 8, 1);
+    screen_text(screen, 0, 0, 8, S("👨abcdef"), WHITE, 0);
+    render_screen(test, screen);
+    screen_text(screen, 0, 0, 2, S(FAMILY), WHITE, 0);
+    check_str(test, render_screen(test, screen), S("\x1b[1;1H\x1b[0m\x1b[2X" FAMILY "\x1b[1;3Habcd"),
+              "the cells it may cover are written again");
+    screen_text(screen, 0, 0, 8, S("👨a" RING "bcdef"), WHITE, 0);
+    render_screen(test, screen);
+    screen_text(screen, 0, 0, 2, S(FAMILY), WHITE, 0);
+    check(test, str_contains(render_screen(test, screen), S("\x1b[1;4Hbcd")), "also past an accent among them");
+    screen_text(screen, 0, 0, 8, S("ab" FAMILY "cdef"), WHITE, 0);
+    render_screen(test, screen);
+    screen_text(screen, 4, 0, 4, S(" " FAMILY "g"), WHITE, 0);
+    check_str(test, render_screen(test, screen), S("\x1b[1;5H\x1b[0m \x1b[2X\x1b[?7l" FAMILY "\x1b[?7h\x1b[1;8Hg"),
+              "and at the right edge it does not wrap");
+    screen_destroy(screen);
+}
+
+static void screen_keeps_characters_clean_and_bounded(Test *test)
+{
+    Screen *screen = screen_create(COLOR_DEPTH_NONE);
+    screen_resize(screen, 4, 1);
+    screen_text(screen, 0, 0, 4, (String){ "\x9B\xCC\x8A" "\r\n" "x", 6 }, WHITE, 0);
+    check_str(test, screen_row(test, screen, 0), S("\xEF\xBF\xBD" RING "x  "), "a malformed byte does not reach the terminal");
+
+    StringBuilder endless = str_builder_create(test->arena, 4096);
+    str_builder_append_char(&endless, 'e');
+    for (int i = 0; i < 1000; i++) {
+        str_builder_append(&endless, S(RING));
+    }
+    screen_text(screen, 0, 0, 1, str_builder_finish(&endless), WHITE, 0);
+    char bytes[UTF8_MAX_BYTES];
+    String cut = screen_cell_text(screen, screen_cell(screen, 0, 0), bytes);
+    check(test, cut.len < 100 && utf8_is_valid(cut), "a letter with endless marks is cut between them");
+
+    // Frames of characters never seen before, more than a screen has ids for.
+    for (uint32_t i = 0; i < 10000; i++) {
+        char letter[UTF8_MAX_BYTES];
+        String base = { letter, utf8_encode(0x4E00 + i, letter) };
+        screen_text(screen, 0, 0, 2, str_concat(test->arena, base, S(RING)), WHITE, 0);
+        if (i % 1000 == 999) {
+            render_screen(test, screen);
+        }
+    }
+    check_str(test, screen_row(test, screen, 0), S("\xE7\x94\x8F" RING "  "), "those no cell shows are forgotten");
+    screen_destroy(screen);
+}
+
 static void screen_paint_keeps_wide_glyphs_whole(Test *test)
 {
     Screen *screen = screen_create(COLOR_DEPTH_TRUE);
@@ -84,7 +166,14 @@ static void graphs_plot_in_braille(Test *test)
     screen_destroy(screen);
 }
 
-static String screen_row(Test *test, Screen *screen, int y);
+static void panels_cut_titles_between_characters(Test *test)
+{
+    Screen *screen = screen_create(COLOR_DEPTH_NONE);
+    screen_resize(screen, 16, 2);
+    draw_panel(screen, (Rect){ 0, 0, 16, 2 }, (Panel){ .title = S(FAMILY), .info = S(FAMILY "x" FAMILY) });
+    check_str(test, screen_row(test, screen, 0), S("╭┤ " FAMILY " ├─┤ " FAMILY " ├─╮"), "a joined emoji takes its two columns, or none");
+    screen_destroy(screen);
+}
 
 static void panels_meters_and_sparklines_take_glyphs(Test *test)
 {
@@ -146,9 +235,8 @@ static String screen_row(Test *test, Screen *screen, int y)
 {
     StringBuilder out = str_builder_create(test->arena, 64);
     for (int x = 0; x < screen_width(screen); x++) {
-        uint32_t glyph = screen_cell(screen, x, y)->glyph;
         char bytes[UTF8_MAX_BYTES];
-        str_builder_append(&out, (String){ bytes, glyph != 0 ? utf8_encode(glyph, bytes) : 0 });
+        str_builder_append(&out, screen_cell_text(screen, screen_cell(screen, x, y), bytes));
     }
     return str_builder_finish(&out);
 }
@@ -170,6 +258,9 @@ static void screen_wraps_log_lines(Test *test)
     screen_paint(screen, (Rect){ 0, 0, 4, 3 }, BLACK);
     check(test, screen_wrapped(screen, (Rect){ 0, 0, 4, 1 }, 1, line, style) == 1, "rows past rect stay out");
     check_str(test, screen_row(test, screen, 0), S("efg "), "skipped rows stay out");
+
+    check(test, wrapped_rows(S("abc\x1b[1m" FAMILY), 4) == 2 && wrapped_rows(S("ab\x1b[1m" FAMILY), 4) == 1,
+          "a joined emoji wraps whole");
 
     int row, column;
     wrapped_end(S("abcd"), 4, &row, &column);

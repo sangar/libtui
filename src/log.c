@@ -117,22 +117,19 @@ static bool log_event(Element self, const Event *event, void *state)
 
 // ---- painting ----
 
-// Search is the search as lower case glyphs and the columns they take.
+// Search is the search's characters and the columns they take.
 typedef struct Search {
-    uint32_t *glyphs;
-    size_t count;
+    StringList characters;
     int columns;
 } Search;
 
-static Search lowered(Arena *scratch, String text)
+static Search search_for(Arena *scratch, String text)
 {
-    Search search = { .glyphs = arena_push(scratch, arena_size_mul(text.len, sizeof *search.glyphs)) };
-    size_t position = 0;
-    while (position < text.len) {
-        uint32_t glyph;
-        utf8_decode(text, &position, &glyph);
-        search.glyphs[search.count++] = unicode_lower_codepoint(glyph);
-        search.columns += utf8_codepoint_width(glyph);
+    Search search = { .columns = (int)unicode_width(text) };
+    for (size_t at = 0; at < text.len;) {
+        size_t next = unicode_grapheme_next(text, at);
+        strlist_push(scratch, &search.characters, str_slice(text, at, next));
+        at = next;
     }
     return search;
 }
@@ -151,12 +148,14 @@ typedef struct LogPaint {
 // second cell of each wide glyph.
 static bool matches_at(Screen *screen, int x, int y, const Search *search)
 {
-    for (size_t i = 0; i < search->count; i++) {
-        Cell *cell = screen_cell(screen, x, y);
-        if (cell == nullptr || unicode_lower_codepoint(cell->glyph) != search->glyphs[i]) {
+    for (size_t i = 0; i < search->characters.count; i++) {
+        String character = search->characters.items[i];
+        const Cell *cell = screen_cell(screen, x, y);
+        char bytes[UTF8_MAX_BYTES];
+        if (cell == nullptr || !unicode_equal_ignore_case(screen_cell_text(screen, cell, bytes), character)) {
             return false;
         }
-        x += utf8_codepoint_width(search->glyphs[i]);
+        x += (int)unicode_width(character);
     }
     return true;
 }
@@ -167,7 +166,7 @@ static void mark_matches(const LogPaint *paint, int y, int rows)
 {
     const Search *search = &paint->search;
     Rect area = paint->area;
-    if (search->count == 0 || search->columns > area.width) {
+    if (search->characters.count == 0 || search->columns > area.width) {
         return;
     }
     const Tui *ui = paint->canvas->element.owner;
@@ -259,7 +258,7 @@ static void draw_placeholder(Canvas *canvas, Rect area, String text)
 {
     const Tui *ui = canvas->element.owner;
     Brush brush = tui_brush(ui, ui->theme.muted);
-    int x = area.x + (area.width - (int)utf8_width(text)) / 2;
+    int x = area.x + (area.width - (int)unicode_width(text)) / 2;
     canvas_text(canvas, x > area.x ? x : area.x, area.y + area.height / 2, text, brush.fg,
                 (uint8_t)(brush.attrs | ATTR_ITALIC));
 }
@@ -287,7 +286,7 @@ static void log_paint(Canvas *canvas, const void *state)
     ArenaMark mark = arena_mark(canvas->scratch);
     Brush text = tui_brush(ui, ui->theme.text);
     LogPaint paint = { .canvas = canvas, .view = view, .area = area, .remaining = area.height,
-                       .style = { text.fg, text.attrs, ui->themed ? ui->theme.ansi : nullptr }, .search = lowered(canvas->scratch, view->search) };
+                       .style = { text.fg, text.attrs, ui->themed ? ui->theme.ansi : nullptr }, .search = search_for(canvas->scratch, view->search) };
     if (!position->held && partial.len > 0 && shown(view, canvas->scratch, partial)) {
         int y = draw_line_up(&paint, partial);
         if (view->cursor) {

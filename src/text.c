@@ -203,7 +203,7 @@ TuiTextEdit tui_text_key(TuiText *text, const Event *event)
 
 static int columns_between(String text, size_t start, size_t end)
 {
-    return (int)utf8_width(str_slice(text, start, end));
+    return (int)unicode_width(str_slice(text, start, end));
 }
 
 TuiTextLayout tui_text_layout(Arena *arena, String text, size_t cursor, int columns)

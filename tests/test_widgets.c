@@ -261,6 +261,20 @@ static void test_field(Test *test)
     fixture_end(&f);
 }
 
+static void test_field_keeps_characters_whole(Test *test)
+{
+    Fixture f = fixture_start(4, 1);
+    Element field = tui_field_create(f.ui, (ElementSpec){ 0 }, (TuiFieldSpec){ .capacity = 32 });
+    check(test, element_add(f.root, field, nullptr) == ERR_OK, "add the field");
+    tui_field_set_text(field, S("👋🏽👋🏽c"));
+    frame(&f);
+    check_str(test, row_text(&f, 0), S("👋🏽c█"), "the end that fits starts at a whole emoji");
+    tui_dispatch(f.ui, f.scratch, &(Event){ .key = KEY_BACKSPACE });
+    tui_dispatch(f.ui, f.scratch, &(Event){ .key = KEY_BACKSPACE });
+    check_str(test, tui_field_text(field), S("👋🏽"), "Backspace takes one with its skin tone");
+    fixture_end(&f);
+}
+
 // numbered_log is a buffer of count lines, "line 0" on.
 static LogBuffer *numbered_log(int count)
 {
@@ -325,6 +339,13 @@ static void test_log_search(Test *test)
     check(test, tui_log_find(view, f.scratch, true) && position.held && position.anchor == 0,
           "finding an older match holds on it");
     check(test, !tui_log_find(view, f.scratch, true), "there is none older");
+    logbuf_write(log, S("\x1b[32mpa" RING "\x1b[0m " FAMILY " pa\n"));
+    tui_log_search(view, S("A" RING), false);
+    tui_log_scroll(view, 100);
+    frame(&f);
+    check(test, rgb_equal(screen_cell(f.screen, 3, 3)->bg, TEST_THEME.highlight) &&
+                    rgb_equal(screen_cell(f.screen, 9, 3)->bg, TEST_THEME.background),
+          "it marks a letter with its accent, and not one without");
     logbuf_destroy(log);
     fixture_end(&f);
 }

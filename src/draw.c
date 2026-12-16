@@ -1,6 +1,6 @@
 #include "tui/draw.h"
 
-#include "mc/term/ansi.h"
+#include "mc/text/unicode.h"
 #include "mc/text/utf8.h"
 
 enum {
@@ -55,13 +55,29 @@ static int draw_title(Screen *screen, int x, int y, int max_columns, String text
     if (max_columns < 5 || text.len == 0) {
         return 0;
     }
-    String fitted = ansi_truncate(text, (size_t)(max_columns - 4));
     screen_glyph(screen, x, y, glyphs->title_open, border, attrs);
     screen_glyph(screen, x + 1, y, ' ', color, attrs);
-    int columns = screen_text(screen, x + 2, y, max_columns - 4, fitted, color, (uint8_t)(attrs | ATTR_BOLD));
+    int columns = screen_text(screen, x + 2, y, max_columns - 4, text, color, (uint8_t)(attrs | ATTR_BOLD));
     screen_glyph(screen, x + 2 + columns, y, ' ', color, attrs);
     screen_glyph(screen, x + 3 + columns, y, glyphs->title_close, border, attrs);
     return columns + 4;
+}
+
+// columns_within is the columns text takes cut to at most columns, as
+// screen_text cuts it.
+static int columns_within(String text, int columns)
+{
+    int used = 0;
+    for (size_t at = 0; at < text.len;) {
+        size_t next = unicode_grapheme_next(text, at);
+        int width = (int)unicode_width(str_slice(text, at, next));
+        if (used + width > columns) {
+            break;
+        }
+        used += width;
+        at = next;
+    }
+    return used;
 }
 
 void draw_panel(Screen *screen, Rect rect, Panel panel)
@@ -91,9 +107,8 @@ void draw_panel(Screen *screen, Rect rect, Panel panel)
                                    edge_color(panel, fraction(1, rect.width)), &glyphs, panel.attrs);
     int info_room = rect.width - 4 - title_columns;
     if (panel.info.len > 0 && info_room >= 5) {
-        String info = ansi_truncate(panel.info, (size_t)(info_room - 4));
-        int info_x = right - 1 - ((int)utf8_width(info) + 4);
-        draw_title(screen, info_x, rect.y, info_room, info, panel.info_color,
+        int info_x = right - 1 - (columns_within(panel.info, info_room - 4) + 4);
+        draw_title(screen, info_x, rect.y, info_room, panel.info, panel.info_color,
                    edge_color(panel, fraction(info_x - rect.x, rect.width)), &glyphs, panel.attrs);
     }
 }
@@ -188,7 +203,7 @@ void draw_sparkline(Screen *screen, int x, int y, int width, const History *hist
 
 int draw_text_right(Screen *screen, int x_end, int y, String text, Rgb fg, uint8_t attrs)
 {
-    int start = x_end - (int)utf8_width(text);
+    int start = x_end - (int)unicode_width(text);
     screen_text(screen, start, y, x_end - start, text, fg, attrs);
     return start;
 }

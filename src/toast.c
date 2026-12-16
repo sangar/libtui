@@ -6,7 +6,7 @@
 #include "internal.h"
 #include "mc/term/ease.h"
 #include "tui/draw.h"
-#include "mc/text/utf8.h"
+#include "mc/text/unicode.h"
 
 static const float FADE_IN_MS = 150.0f;
 static const float FADE_OUT_MS = 400.0f;
@@ -28,7 +28,7 @@ static ToastState *toast_of(Element toast)
 static TuiSize toast_measure(const void *state)
 {
     const ToastState *toast = state;
-    return toast->len > 0 ? (TuiSize){ (int)utf8_width((String){ toast->text, toast->len }) + 4, 3 } : (TuiSize){ 0 };
+    return toast->len > 0 ? (TuiSize){ (int)unicode_width((String){ toast->text, toast->len }) + 4, 3 } : (TuiSize){ 0 };
 }
 
 // toast_paint draws the note while it shows, its colours rising from the

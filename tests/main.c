@@ -120,11 +120,8 @@ static String row_text(Fixture *f, int y)
 {
     StringBuilder builder = str_builder_create(f->scratch, 256);
     for (int x = 0; x < screen_width(f->screen); x++) {
-        const Cell *cell = screen_cell(f->screen, x, y);
-        if (cell->glyph != 0) {
-            char bytes[UTF8_MAX_BYTES];
-            str_builder_append(&builder, (String){ bytes, utf8_encode(cell->glyph, bytes) });
-        }
+        char bytes[UTF8_MAX_BYTES];
+        str_builder_append(&builder, screen_cell_text(f->screen, screen_cell(f->screen, x, y), bytes));
     }
     return str_builder_finish(&builder);
 }
@@ -270,8 +267,12 @@ static const TestCase CASES[] = {
     { "reparenting keeps memory bounded", test_reparenting_memory },
     { "the screen writes only what changed", screen_writes_only_what_changed },
     { "the screen keeps wide glyphs whole", screen_keeps_wide_glyphs_whole },
+    { "the screen draws joined characters", screen_draws_joined_characters },
+    { "the screen restores what an unjoined character covers", screen_restores_what_an_unjoined_character_covers },
+    { "the screen keeps characters clean and bounded", screen_keeps_characters_clean_and_bounded },
     { "painting keeps wide glyphs at its edges whole", screen_paint_keeps_wide_glyphs_whole },
     { "graphs plot in braille", graphs_plot_in_braille },
+    { "panels cut titles between characters", panels_cut_titles_between_characters },
     { "panels, meters and sparklines take glyphs", panels_meters_and_sparklines_take_glyphs },
     { "the screen draws styled text", screen_draws_styled_text },
     { "the screen wraps log lines", screen_wraps_log_lines },
@@ -289,6 +290,7 @@ static const TestCase CASES[] = {
     { "a dialog shades the screen, takes focus and leaves on Escape", test_dialog },
     { "a toast fades in, shows and leaves with time", test_toast },
     { "a field takes typing, pastes and Backspace", test_field },
+    { "a field keeps joined characters whole", test_field_keeps_characters_whole },
     { "a log view follows, holds and follows again", test_log_follows_and_holds },
     { "a log view filters, marks and finds the search", test_log_search },
     { "a log view shows a placeholder and a cursor", test_log_placeholder_and_cursor },

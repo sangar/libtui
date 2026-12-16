@@ -1,6 +1,7 @@
 #pragma once
 
 #include "mc/term/style.h"
+#include "mc/text/utf8.h"
 
 // Screen is the picture to show, a grid of cells drawn from scratch every
 // frame. screen_render compares it with what the terminal shows and writes
@@ -19,9 +20,11 @@ enum {
 };
 
 // Cell is one column of one row. A glyph of 0 is the right half of the wide
-// glyph to its left. link is 0, or what screen_link returned for the
-// hyperlink the cell is part of. image is 0, or the picture tui_image_draw
-// put there.
+// glyph to its left. A character of several code points, such as a letter
+// with combining marks or a joined emoji, has the first as its glyph and
+// cluster as the screen's id for all of them; setting another glyph replaces
+// it whole. link is 0, or what screen_link returned for the hyperlink the
+// cell is part of. image is 0, or the picture tui_image_draw put there.
 typedef struct Cell {
     uint32_t glyph;
     Rgb fg;
@@ -29,6 +32,7 @@ typedef struct Cell {
     uint8_t attrs;
     uint8_t image;
     uint16_t link;
+    uint16_t cluster;
 } Cell;
 
 typedef struct Rect {
@@ -61,6 +65,9 @@ int screen_width(const Screen *screen);
 int screen_height(const Screen *screen);
 // screen_cell is nullptr outside the screen.
 Cell *screen_cell(Screen *screen, int x, int y);
+// screen_cell_text is the character in cell, empty for a right half. It is in
+// buffer or the screen's own memory, until the next render.
+String screen_cell_text(const Screen *screen, const Cell *cell, char buffer[UTF8_MAX_BYTES]);
 // screen_paint fills rect with blanks on bg.
 void screen_paint(Screen *screen, Rect rect, Rgb bg);
 // screen_paint_default fills rect with blanks on the terminal's own
@@ -70,7 +77,8 @@ void screen_paint_default(Screen *screen, Rect rect, Rgb bg);
 // screen_glyph puts one glyph and keeps the background already there.
 void screen_glyph(Screen *screen, int x, int y, uint32_t glyph, Rgb fg, uint8_t attrs);
 // screen_text puts UTF-8 text from (x, y), at most max_columns wide, over
-// the backgrounds already there, and returns the columns it took.
+// the backgrounds already there, and returns the columns it took, which are
+// unicode_width's.
 int screen_text(Screen *screen, int x, int y, int max_columns, String text, Rgb fg, uint8_t attrs);
 // screen_styled is screen_text for text styled with SGR sequences, such as
 // what style_append, box_render and progress_append write: they set the

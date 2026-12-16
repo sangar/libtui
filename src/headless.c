@@ -67,7 +67,7 @@ String screen_snapshot(Arena *arena, Screen *screen)
             const Cell *cell = screen_cell(screen, x, y);
             keys[y * width + x] = style_index(&styles, arena, cell_style(arena, screen_depth(screen), cell));
             char bytes[UTF8_MAX_BYTES];
-            str_builder_append(&out, (String){ bytes, cell->glyph != 0 ? utf8_encode(cell->glyph, bytes) : 0 });
+            str_builder_append(&out, screen_cell_text(screen, cell, bytes));
         }
         str_builder_append(&out, S("|\n"));
     }
