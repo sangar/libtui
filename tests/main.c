@@ -23,6 +23,7 @@
 #include "tui/field.h"
 #include "tui/headless.h"
 #include "tui/hints.h"
+#include "tui/image.h"
 #include "tui/input.h"
 #include "tui/keys.h"
 #include "tui/layout.h"
@@ -220,6 +221,7 @@ static Workspace workspace_build(Test *test, Fixture *f, Hits *hits)
 #include "test_theme.c"
 #include "test_session.c"
 #include "test_headless.c"
+#include "test_image.c"
 #include "test_keys.c"
 #include "test_scroll.c"
 #include "test_text.c"
@@ -304,6 +306,10 @@ static const TestCase CASES[] = {
     { "text wraps, and the cursor moves between its rows", test_text_wraps },
     { "a scrolled view follows its end or holds its place", test_scroll_follows_and_holds },
     { "a held view keeps its place as entries rewrap and go", test_scroll_keeps_its_place },
+    { "a picture keeps its shape in cells", test_image_cells },
+    { "kitty gets a picture once and shows what is not covered", test_image_kitty },
+    { "pixels are sent again for each frame", test_image_frames },
+    { "iTerm2 shows whole pictures and text erases them", test_image_iterm2 },
     { "every theme reads back from a theme file", test_themes_read_back },
     { "a theme file needs every colour", test_theme_file_needs_every_colour },
     { "a followed theme file is read again when it changes", test_theme_file_reloads_when_changed },

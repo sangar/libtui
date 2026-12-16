@@ -28,6 +28,7 @@ struct Screen {
     Rect clip;
     int view_width;
     int view_height;
+    ImageSlots images;
 };
 
 static const Cell BLANK = { .glyph = ' ' };
@@ -226,6 +227,7 @@ static void set_cell(Screen *screen, int x, int y, uint32_t glyph, Rgb fg, uint8
     cell->fg = fg;
     cell->attrs = (uint8_t)((attrs & ~ATTR_DEFAULT_BG) | (cell->attrs & ATTR_DEFAULT_BG));
     cell->link = 0;
+    cell->image = 0;
 }
 
 static int put(Screen *screen, int x, int y, uint32_t glyph, Rgb fg, uint8_t attrs)
@@ -560,6 +562,38 @@ static void forget_links(Screen *screen)
     screen->link_count = count;
 }
 
+ImageSlots *screen_images(Screen *screen)
+{
+    return &screen->images;
+}
+
+void screen_unmark_image(Screen *screen, Rect on_grid, uint8_t mark)
+{
+    for (int row = on_grid.y; row < on_grid.y + on_grid.height; row++) {
+        for (int column = on_grid.x; column < on_grid.x + on_grid.width; column++) {
+            Cell *cell = grid_cell(screen, column, row);
+            if (cell != nullptr && cell->image == mark) {
+                cell->image = 0;
+            }
+        }
+    }
+}
+
+Rect screen_mark_image(Screen *screen, Rect rect, Rect before, uint8_t mark)
+{
+    screen_unmark_image(screen, before, mark);
+    for (int y = rect.y; y < rect.y + rect.height; y++) {
+        for (int x = rect.x; x < rect.x + rect.width; x++) {
+            Cell *cell = screen_cell(screen, x, y);
+            if (cell != nullptr) {
+                set_cell(screen, x, y, ' ', cell->fg, cell->attrs);
+                cell->image = mark;
+            }
+        }
+    }
+    return (Rect){ rect.x + screen->origin_x, rect.y + screen->origin_y, rect.width, rect.height };
+}
+
 void screen_shade(Screen *screen, Rect rect, double factor)
 {
     for (int y = rect.y; y < rect.y + rect.height; y++) {
@@ -595,7 +629,7 @@ void screen_invalidate(Screen *screen)
 
 static bool cell_equal(const Cell *a, const Cell *b)
 {
-    return a->glyph == b->glyph && a->attrs == b->attrs && a->link == b->link && rgb_equal(a->fg, b->fg) &&
+    return a->glyph == b->glyph && a->attrs == b->attrs && a->link == b->link && a->image == b->image && rgb_equal(a->fg, b->fg) &&
            rgb_equal(a->bg, b->bg);
 }
 
@@ -662,6 +696,7 @@ static void use_pen(StringBuilder *out, ColorDepth depth, Pen *pen, const Cell *
 
 void screen_render(Screen *screen, StringBuilder *out)
 {
+    images_resolve(screen);
     Pen pen = { 0 };
     int cursor_x = -1;
     int cursor_y = -1;
@@ -687,6 +722,7 @@ void screen_render(Screen *screen, StringBuilder *out)
         }
     }
     use_link(out, screen, &pen, 0);
+    images_render(screen, screen->arena, out, screen->repaint);
     size_t count = (size_t)screen->width * (size_t)screen->height;
     if (count > 0) {
         memcpy(screen->shown, screen->cells, count * sizeof(Cell));

@@ -17,9 +17,11 @@ modes, runs the loop at the tree's colour depth, draws animation at a rate of
 its own, suspends on Ctrl-Z and restores the terminal however the run ends.
 `tui/keys.h` reads, matches and names the keys an application lets its users
 choose, and `tui/text.h` is an editing buffer, with readline's keys and
-wrapping, for an application that draws its own input. `tui/scroll.h` keeps
-the place in a list of entries that grow, rewrap and expire. `tui/headless.h` is for tests: it draws frames without a terminal and writes a
-screen as text to compare. libmc keeps what moves bytes to and from a
+wrapping, for an application that draws its own input. `tui/image.h` shows
+pictures where nothing covers them, in kitty's and iTerm2's protocols.
+`tui/scroll.h` keeps the place in a list of entries that grow, rewrap and
+expire. `tui/headless.h` is for tests: it draws frames without a terminal and
+writes a screen as text to compare. libmc keeps what moves bytes to and from a
 terminal: raw mode, input, colours and escapes.
 
 ## Profile

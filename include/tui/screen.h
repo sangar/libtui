@@ -20,12 +20,14 @@ enum {
 
 // Cell is one column of one row. A glyph of 0 is the right half of the wide
 // glyph to its left. link is 0, or what screen_link returned for the
-// hyperlink the cell is part of.
+// hyperlink the cell is part of. image is 0, or the picture tui_image_draw
+// put there.
 typedef struct Cell {
     uint32_t glyph;
     Rgb fg;
     Rgb bg;
     uint8_t attrs;
+    uint8_t image;
     uint16_t link;
 } Cell;
 
