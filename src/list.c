@@ -28,15 +28,16 @@ static size_t header_rows(const ListState *list)
 }
 
 // first_shown is the first row to show when rows fit: the one shown last,
-// moved only as far as the selection needs, and no further down than the
-// rows fill.
+// moved only as far as the selection and its margin need, and no further
+// down than the rows fill.
 static size_t first_shown(const ListState *list, size_t rows)
 {
     size_t first = list->first;
-    if (list->selected < first) {
-        first = list->selected;
-    } else if (rows > 0 && list->selected >= first + rows) {
-        first = list->selected - rows + 1;
+    size_t margin = rows > 0 ? min_size(list->spec.margin, (rows - 1) / 2) : 0;
+    if (list->selected < first + margin) {
+        first = list->selected > margin ? list->selected - margin : 0;
+    } else if (rows > 0 && list->selected + margin >= first + rows) {
+        first = list->selected + margin + 1 - rows;
     }
     return min_size(first, list->spec.count > rows ? list->spec.count - rows : 0);
 }
@@ -68,27 +69,52 @@ static void user_moves(Element list, ListState *state, size_t row)
     }
 }
 
-// key_target stores the row key moves the selection to, as list_handle
-// would, and reports whether key is one of the list's.
-static bool key_target(const Event *event, size_t selected, size_t rows, size_t *row)
+// key_move is what key does, as it would to list_handle.
+static TuiListMove key_move(const Event *event)
 {
-    size_t page = rows > 1 ? rows - 1 : 1;
     if (event->key == KEY_UP || key_is_char(event, 'k') || key_is_ctrl(event, 'p')) {
-        *row = selected > 0 ? selected - 1 : 0;
-    } else if (event->key == KEY_DOWN || key_is_char(event, 'j') || key_is_ctrl(event, 'n')) {
-        *row = selected + 1;
-    } else if (event->key == KEY_HOME || key_is_char(event, 'g')) {
-        *row = 0;
-    } else if (event->key == KEY_END || key_is_char(event, 'G')) {
-        *row = SIZE_MAX;
-    } else if (event->key == KEY_PAGE_UP) {
-        *row = selected > page ? selected - page : 0;
-    } else if (event->key == KEY_PAGE_DOWN) {
-        *row = selected + page;
-    } else {
-        return false;
+        return TUI_LIST_UP;
     }
-    return true;
+    if (event->key == KEY_DOWN || key_is_char(event, 'j') || key_is_ctrl(event, 'n')) {
+        return TUI_LIST_DOWN;
+    }
+    if (event->key == KEY_HOME || key_is_char(event, 'g')) {
+        return TUI_LIST_FIRST;
+    }
+    if (event->key == KEY_END || key_is_char(event, 'G')) {
+        return TUI_LIST_LAST;
+    }
+    return event->key == KEY_PAGE_UP     ? TUI_LIST_PAGE_UP
+           : event->key == KEY_PAGE_DOWN ? TUI_LIST_PAGE_DOWN
+           : event->key == KEY_ENTER     ? TUI_LIST_ACTIVATE
+                                         : TUI_LIST_NOTHING;
+}
+
+// target is the row move takes the selection to when rows show; past the end is the last.
+static size_t target(const ListState *list, TuiListMove move, size_t rows)
+{
+    size_t selected = list->selected;
+    size_t page = list->spec.whole_pages ? rows : rows > 1 ? rows - 1 : 0;
+    page = page > 0 ? page : 1;
+    bool wraps = list->spec.wrap && list->spec.count > 0;
+    switch (move) {
+    case TUI_LIST_UP:
+        return selected > 0 ? selected - 1 : wraps ? list->spec.count - 1 : 0;
+    case TUI_LIST_DOWN:
+        return wraps && selected + 1 == list->spec.count ? 0 : selected + 1;
+    case TUI_LIST_PAGE_UP:
+        return selected > page ? selected - page : 0;
+    case TUI_LIST_PAGE_DOWN:
+        return selected + page;
+    case TUI_LIST_FIRST:
+        return 0;
+    case TUI_LIST_LAST:
+        return SIZE_MAX;
+    case TUI_LIST_NOTHING:
+    case TUI_LIST_ACTIVATE:
+        break;
+    }
+    return selected;
 }
 
 static bool activate(Element list, ListState *state)
@@ -97,6 +123,15 @@ static bool activate(Element list, ListState *state)
         return false;
     }
     state->spec.activate(list, state->selected, state->spec.state);
+    return true;
+}
+
+static bool apply(Element self, ListState *list, TuiListMove move)
+{
+    if (move == TUI_LIST_NOTHING || move == TUI_LIST_ACTIVATE) {
+        return move == TUI_LIST_ACTIVATE && activate(self, list);
+    }
+    user_moves(self, list, target(list, move, rows_in(self, list)));
     return true;
 }
 
@@ -130,15 +165,7 @@ static bool list_event(Element self, const Event *event, void *state)
     if (event->key == KEY_MOUSE) {
         return pointer_event(self, list, event);
     }
-    if (event->key == KEY_ENTER) {
-        return activate(self, list);
-    }
-    size_t row;
-    if (!key_target(event, list->selected, rows_in(self, list), &row)) {
-        return false;
-    }
-    user_moves(self, list, row);
-    return true;
+    return apply(self, list, list->spec.keys != nullptr ? list->spec.keys(event, list->spec.state) : key_move(event));
 }
 
 static TuiSize list_measure(const void *state)
@@ -185,7 +212,7 @@ static void list_paint(Canvas *canvas, const void *state)
         size_t row = first + i;
         Canvas line = canvas_part(canvas, (Rect){ 0, (int)(header + i), size.width, 1 });
         canvas_enter(&line);
-        if (row == list->selected) {
+        if (row == list->selected && !list->spec.plain) {
             paint_selection(&line, focused);
         }
         list->spec.paint_row(&line, row, row == list->selected, list->spec.state);
@@ -204,6 +231,12 @@ Element tui_list_create(Tui *ui, ElementSpec spec, TuiListSpec list)
     return element_create(ui, spec);
 }
 
+bool tui_list_move(Element list, TuiListMove move)
+{
+    ListState *state = list_of(list);
+    return state != nullptr && apply(list, state, move);
+}
+
 void tui_list_set_count(Element list, size_t count)
 {
     ListState *state = list_of(list);
@@ -220,6 +253,12 @@ size_t tui_list_selected(Element list)
 {
     const ListState *state = list_of(list);
     return state != nullptr ? state->selected : 0;
+}
+
+size_t tui_list_first(Element list)
+{
+    const ListState *state = list_of(list);
+    return state != nullptr ? first_shown(state, rows_in(list, state)) : 0;
 }
 
 void tui_list_select(Element list, size_t row)
