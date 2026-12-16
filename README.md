@@ -9,20 +9,21 @@ to the tree. libtui measures and arranges the tree, composites it into a
 libtui also owns the drawing that full-screen programs share, with or without
 elements: `tui/screen.h`, a grid of cells that writes only what changed, and
 `tui/draw.h`, panels, meters, braille graphs and sparklines. On the tree it
-builds widgets, each an element: a list, hints, a dialog, a toast, a text
-field and a log view. `tui/theme.h` ships five themes (tokyo-night, dracula,
-nord, gruvbox, catppuccin), reads theme files and follows one as something
-else rewrites it. `tui/session.h` runs the tree on the terminal: it sets the
-modes, runs the loop at the tree's colour depth, draws animation at a rate of
-its own, suspends on Ctrl-Z and restores the terminal however the run ends.
-`tui/keys.h` reads, matches and names the keys an application lets its users
-choose, and `tui/text.h` is an editing buffer, with readline's keys and
-wrapping, for an application that draws its own input. `tui/image.h` shows
-pictures where nothing covers them, in kitty's and iTerm2's protocols.
-`tui/scroll.h` keeps the place in a list of entries that grow, rewrap and
-expire. `tui/headless.h` is for tests: it draws frames without a terminal and
-writes a screen as text to compare. libmc keeps what moves bytes to and from a
-terminal: raw mode, input, colours and escapes.
+builds widgets, each an element: a list, hints, a dialog, a toast, a text field
+and a log view. `tui/theme.h` ships five themes (tokyo-night, dracula, nord,
+gruvbox, catppuccin), reads theme files and follows one as something else
+rewrites it. `tui/session.h` runs the tree on the terminal: it sets the modes,
+runs the loop at the tree's colour depth, draws animation at a rate of its own,
+suspends on Ctrl-Z and restores the terminal however the run ends. It also
+reports the terminal's background colour, lends the terminal to another program
+and wakes when asked. `tui/keys.h` reads, matches and names the keys an
+application lets its users choose, and `tui/text.h` is an editing buffer, with
+readline's keys and wrapping, for an application that draws its own input.
+`tui/image.h` shows pictures where nothing covers them, in kitty's and iTerm2's
+protocols. `tui/scroll.h` keeps the place in a list of entries that grow,
+rewrap and expire. `tui/headless.h` is for tests: it draws frames without a
+terminal and writes a screen as text to compare. libmc keeps what moves bytes
+to and from a terminal: raw mode, input, colours and escapes.
 
 ## Profile
 

@@ -321,6 +321,8 @@ static const TestCase CASES[] = {
     { "a session animates at its own rate and answers input at its cap", test_session_animates_at_its_own_rate },
     { "a session draws at the tree's colour depth", test_session_draws_at_the_trees_depth },
     { "a session runs again on the same tree", test_session_runs_again_on_the_same_tree },
+    { "a session hears the terminal's answers and wakes when asked", test_session_asks_the_terminal },
+    { "a session lends the terminal and discards input", test_session_lends_the_terminal },
 };
 
 int main(int argc, char **argv)
