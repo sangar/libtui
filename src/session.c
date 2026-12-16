@@ -1,5 +1,6 @@
 #include "tui/session.h"
 
+#include <limits.h>
 #include <stdatomic.h>
 
 #include "internal.h"
@@ -160,6 +161,7 @@ static int64_t clock_ms(void)
 // present draws the screen and writes what changed.
 [[nodiscard]] static Error present(TuiSession *session, Tui *ui, TuiSessionLoop loop, Err *err)
 {
+    screen_set_depth(session->screen, ui->depth);
     if (loop.draw != nullptr) {
         loop.draw(session->screen, loop.context);
     } else {
@@ -200,16 +202,21 @@ static int64_t clock_ms(void)
 static int sooner(int wait_ms, int64_t deadline_ms)
 {
     int64_t left = deadline_ms - clock_ms();
-    int until = left > 0 ? (int)left : 0;
+    int until = left <= 0 ? 0 : left < INT_MAX ? (int)left : INT_MAX;
     return wait_ms >= 0 && wait_ms < until ? wait_ms : until;
 }
 
 // frame_due_ms is when the next frame is due: frame_ms after the last when one
-// is owed, animate_ms after it when only ui's animation asks, and never, as
-// INT64_MAX, otherwise.
+// is owed; when only ui's animation asks, then, but no sooner than animate_ms
+// after the last; and never, as INT64_MAX, otherwise.
 static int64_t frame_due_ms(const Tui *ui, bool owed, int64_t last_frame_ms, int frame_ms, int animate_ms)
 {
-    return owed ? last_frame_ms + frame_ms : tui_animating(ui) ? last_frame_ms + animate_ms : INT64_MAX;
+    if (owed || !tui_animating(ui)) {
+        return owed ? last_frame_ms + frame_ms : INT64_MAX;
+    }
+    int64_t earliest = last_frame_ms + animate_ms;
+    int64_t wanted = tui_next_frame_ms(ui);
+    return wanted > earliest ? wanted : earliest;
 }
 
 Error tui_session_run(TuiSession *session, Tui *ui, TuiSessionLoop loop, Err *err)

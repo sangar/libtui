@@ -42,7 +42,7 @@ struct Tui {
     TuiTheme theme;
     bool themed;
     int64_t now_ms;
-    bool animating; // the last painted frame showed something that changes with time
+    int64_t next_frame_ms; // when what the last painted frame showed changes next, or INT64_MAX
     Element focus;
     Element scope;       // the presented modal, or none
     Element saved_focus; // focus before the modal

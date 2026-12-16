@@ -62,6 +62,19 @@ void screen_destroy(Screen *screen)
     arena_destroy(screen->arena);
 }
 
+ColorDepth screen_depth(const Screen *screen)
+{
+    return screen->depth;
+}
+
+void screen_set_depth(Screen *screen, ColorDepth depth)
+{
+    if (screen->depth != depth) {
+        screen->depth = depth;
+        screen_invalidate(screen);
+    }
+}
+
 void screen_resize(Screen *screen, int width, int height)
 {
     arena_reset(screen->buffers);

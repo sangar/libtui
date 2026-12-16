@@ -76,7 +76,13 @@ Screen *canvas_screen(Canvas *canvas)
 
 void canvas_animate(const Canvas *canvas)
 {
-    canvas->element.owner->animating = true;
+    canvas_animate_at(canvas, canvas->element.owner->now_ms);
+}
+
+void canvas_animate_at(const Canvas *canvas, int64_t at_ms)
+{
+    Tui *ui = canvas->element.owner;
+    ui->next_frame_ms = at_ms < ui->next_frame_ms ? at_ms : ui->next_frame_ms;
 }
 
 void canvas_fill(Canvas *canvas, Rect rect)

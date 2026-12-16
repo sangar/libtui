@@ -21,6 +21,7 @@
 #include "tui/draw.h"
 #include "tui/element.h"
 #include "tui/field.h"
+#include "tui/headless.h"
 #include "tui/hints.h"
 #include "tui/input.h"
 #include "tui/layout.h"
@@ -215,6 +216,7 @@ static Workspace workspace_build(Test *test, Fixture *f, Hits *hits)
 #include "test_widgets.c"
 #include "test_theme.c"
 #include "test_session.c"
+#include "test_headless.c"
 
 typedef struct {
     const char *name;
@@ -280,6 +282,9 @@ static const TestCase CASES[] = {
     { "a log view filters, marks and finds the search", test_log_search },
     { "a log view shows a placeholder and a cursor", test_log_placeholder_and_cursor },
     { "a log view shows terminal colours in the theme's", test_log_ansi_in_the_theme },
+    { "a snapshot shows glyphs and styles as text", test_snapshot },
+    { "elements ask for a frame at a time, and playing draws them", test_frames_at_a_time },
+    { "the colour depth changes", test_depth_changes },
     { "every theme reads back from a theme file", test_themes_read_back },
     { "a theme file needs every colour", test_theme_file_needs_every_colour },
     { "a followed theme file is read again when it changes", test_theme_file_reloads_when_changed },

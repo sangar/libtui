@@ -49,6 +49,10 @@ bool rect_is_empty(Rect rect);
 // owns its memory until screen_destroy.
 Screen *screen_create(ColorDepth depth);
 void screen_destroy(Screen *screen);
+ColorDepth screen_depth(const Screen *screen);
+// screen_set_depth renders colours at depth from now on. A new depth repaints
+// every cell.
+void screen_set_depth(Screen *screen, ColorDepth depth);
 // screen_resize discards the picture; the next render repaints every cell.
 void screen_resize(Screen *screen, int width, int height);
 int screen_width(const Screen *screen);
