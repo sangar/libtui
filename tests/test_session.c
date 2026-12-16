@@ -9,6 +9,9 @@ enum {
     CHILD_TICK_MS = 5,     // the tick child's interval
     CHILD_MAX_FPS = 20,    // the tick, busy and animate children's cap: a frame every 50 ms
     CHILD_ANIMATE_FPS = 2, // the animate child's cap while only animating: a frame every 500 ms
+    HOST_WIDTH = 20,
+    HOST_HEIGHT = 3,
+    HOST_WAKE_MS = 60,
     CHILD_FAILED = 3,      // a check in the child failed
     CHILD_NO_TERMINAL = 2, // the session did not open, and the mask is back
     CHILD_MASK_CHANGED = 4,
@@ -29,6 +32,7 @@ static const char SESSION_MODES_OFF[] = ANSI_PASTE_OFF ANSI_MOUSE_OFF ANSI_RESET
 //   animate   animates, and quits at the animation frame after the frame for x
 //   depth     detects true colour, draws in 256 colours and quits from its first draw
 //   twice     runs twice on the same tree, quitting from each first draw
+//   host      does what each key says, as host_event does, on at most HOST_WIDTH by HOST_HEIGHT cells
 //   clamp     animates for CHILD_RUN_MS asking for 1000 frames a second, capped at CHILD_MAX_FPS
 typedef struct {
     const char *mode;
@@ -47,6 +51,9 @@ typedef struct {
     int64_t key_ms;           // when x came
     int64_t key_frame_ms;     // when the frame after it was drawn
     int64_t last_frame_ms;
+    int64_t wake_ms;          // when w asked to be woken
+    bool shows_image;
+    bool uncapped;            // the host drew on more than its cells
     int64_t animation_gap_ms; // from that frame to the next, which only the animation asks for
 } Child;
 
@@ -77,6 +84,88 @@ static bool child_event(TuiSession *session, const Event *event, void *context)
         return true;
     }
     return tui_dispatch(child->ui, child->arena, event);
+}
+
+static void host_write(Child *child, String text)
+{
+    Error written = tui_session_write(child->session, text, nullptr);
+    unused(written);
+}
+
+static void host_background(TuiSession *session, Rgb background, void *context)
+{
+    Child *child = context;
+    host_write(child, str_format(child->arena, "[background %d]", background.g));
+}
+
+// host_program says whether the terminal is as a program expects it.
+static void host_program(void *context)
+{
+    Child *child = context;
+    const char *const argv[] = { "/bin/sh", "-c", "stty -a | grep -q -- -icanon && echo '[raw]' || echo '[lent]'; kill -INT $PPID; sleep 0.1" };
+    int code = 0;
+    Error ran = process_run_interactive(child->arena, strlist_of(child->arena, countof(argv), argv), &code, nullptr);
+    unused(ran);
+}
+
+static bool host_event(TuiSession *session, const Event *event, void *context)
+{
+    Child *child = context;
+    switch (event->key == KEY_CHAR ? event->codepoint : 0) {
+    case 'm':
+        tui_session_set_modes(session, (TuiSessionModes){ .paste = true, .key_releases = true });
+        break;
+    case 'l':
+        child->key_ms = session_clock_ms();
+        break;
+    case 's':
+        tui_session_suspend(session);
+        break;
+    case 'i':
+        child->shows_image = true;
+        break;
+    case 'd':
+        tui_session_discard_input(session);
+        break;
+    case 'w':
+        child->wake_ms = session_clock_ms() + HOST_WAKE_MS;
+        break;
+    case 'q':
+        child->saw_q = true;
+        break;
+    default:
+        break;
+    }
+    return true;
+}
+
+[[nodiscard]] static Error host_tick(TuiSession *session, void *context, Err *err)
+{
+    Child *child = context;
+    if (child->key_ms != 0) {
+        child->key_ms = 0;
+        Error lent = tui_session_lend(session, host_program, child, err);
+        if (lent != ERR_OK) {
+            return lent;
+        }
+        child->wake_ms = session_clock_ms() + HOST_WAKE_MS;
+    }
+    if (child->wake_ms != 0 && session_clock_ms() >= child->wake_ms) {
+        tui_session_quit(session);
+    } else if (child->wake_ms != 0) {
+        tui_session_wake_at(session, child->wake_ms);
+    }
+    return ERR_OK;
+}
+
+static void host_draw(Screen *screen, void *context)
+{
+    Child *child = context;
+    child->uncapped = child->uncapped || screen_width(screen) != HOST_WIDTH || screen_height(screen) != HOST_HEIGHT;
+    tui_frame(child->ui, child->arena, screen);
+    if (child->shows_image) {
+        tui_image_draw(screen, (Rect){ 10, 0, 2, 2 }, (TuiImage){ .id = 7, .size = { 1, 1 }, .data = S("png") });
+    }
 }
 
 [[nodiscard]] static Error child_tick(TuiSession *session, void *context, Err *err)
@@ -143,7 +232,10 @@ static void *wake_often(void *argument)
 static TuiSessionLoop child_loop(Child *child)
 {
     TuiSessionLoop loop = { .draw = child_draw, .context = child };
-    if (child_is(child, "keep")) {
+    if (child_is(child, "host")) {
+        loop = (TuiSessionLoop){ .event = host_event, .tick = host_tick, .draw = host_draw, .background = host_background,
+                                 .context = child, .max_size = { HOST_WIDTH, HOST_HEIGHT } };
+    } else if (child_is(child, "keep")) {
         loop.event = child_event;
     } else if (child_is(child, "fail")) {
         loop.tick = child_tick;
@@ -173,6 +265,9 @@ static TuiSessionLoop child_loop(Child *child)
 static bool child_kept_to_its_mode(const Child *child)
 {
     int frame_cap = CHILD_RUN_MS * CHILD_MAX_FPS / 1000 + 2;
+    if (child_is(child, "host")) {
+        return !child->uncapped && !child->saw_q;
+    }
     if (child_is(child, "keep")) {
         return child->saw_q;
     }
@@ -422,4 +517,38 @@ static void test_session_repaints_after_a_resize_and_back(Test *test)
     SessionEnd end = end_session(test, "resize", END_RESIZING, S(""));
     check(test, end.exit_code == 0, "the run ends after its second frame");
     check(test, count_of(end.output, S("ready")) == 2, "the second frame shows the tree again");
+}
+
+static void test_session_asks_the_terminal(Test *test)
+{
+    SessionEnd end = end_session(test, "host", END_TYPING, S("\x1b[?2026;2$y\x1b]11;rgb:ffff/8080/0000\x1b\\iw"));
+    check(test, end.exit_code == 0, "a turn asked for comes without input, on a screen within its cap");
+    check(test, str_contains(end.output, S("[background 128]")), "the app hears the background colour");
+    size_t answered = 0;
+    check(test, str_find(end.output, S("[background"), &answered) &&
+                    !str_contains(str_slice(end.output, 0, answered), S(ANSI_SYNC_BEGIN)) &&
+                    count_of(end.output, S(ANSI_SYNC_BEGIN)) == 1 && count_of(end.output, S(ANSI_SYNC_END)) == 1,
+          "a frame is marked whole once the terminal said it holds one");
+    check(test, str_contains(end.output, S("\x1b_Ga=d,d=I,i=7,q=2\x1b\\" ANSI_PASTE_OFF)), "pictures are freed before the session ends");
+    end = end_session(test, "host", END_TYPING, S("w"));
+    check(test, end.exit_code == 0 && !str_contains(end.output, S(ANSI_SYNC_BEGIN)), "a terminal that does not answer is sent no marks");
+}
+
+static void test_session_lends_the_terminal(Test *test)
+{
+    SessionEnd end = end_session(test, "host", END_TYPING, S("mw"));
+    check(test, str_contains(end.output, S(ANSI_MOUSE_OFF INPUT_KITTY_KEYS_ON)), "modes change with a frame");
+    check(test, str_ends_with(end.output, S(INPUT_KITTY_KEYS_OFF ANSI_PASTE_OFF ANSI_RESET_STYLE ANSI_AUTOWRAP_ON
+                                                ANSI_CURSOR_SHOW ANSI_ALT_SCREEN_OFF)),
+          "and those on at the end are turned off");
+    end = end_session(test, "host", END_TYPING, S("l"));
+    check(test, end.exit_code == 0, "a program's Ctrl-C does not end the session");
+    check(test, str_contains(end.output, S(ANSI_ALT_SCREEN_OFF "[lent]\r\n" ANSI_ALT_SCREEN_ON)) &&
+                    count_of(end.output, S("ready")) == 2,
+          "a program gets the terminal as it was, and the screen is drawn again after it");
+    end = end_session(test, "host", END_TYPING, S("sw"));
+    check(test, end.exit_code == 0 && count_of(end.output, S(SESSION_MODES_OFF)) == 2 && count_of(end.output, S("ready")) == 2,
+          "the app can suspend it, and it is drawn again");
+    end = end_session(test, "host", END_TYPING, S("wdq"));
+    check(test, end.exit_code == 0, "discarded input is not handed on");
 }

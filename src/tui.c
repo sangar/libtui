@@ -10,7 +10,16 @@ Tui *tui_create(Arena *arena, ColorDepth depth)
     ui->depth = depth;
     ui->root = element_create(ui, (ElementSpec){ 0 });
     ui->pending = WORK_LAYOUT;
+    ui->next_frame_ms = INT64_MAX;
     return ui;
+}
+
+void tui_set_depth(Tui *ui, ColorDepth depth)
+{
+    if (ui->depth != depth) {
+        ui->depth = depth;
+        tui_mark(ui, WORK_PAINT);
+    }
 }
 
 void tui_set_theme(Tui *ui, const TuiTheme *theme)
@@ -25,14 +34,24 @@ void tui_set_theme(Tui *ui, const TuiTheme *theme)
 void tui_set_time(Tui *ui, int64_t now_ms)
 {
     ui->now_ms = now_ms;
-    if (ui->animating) {
+    if (now_ms >= ui->next_frame_ms) {
         tui_mark(ui, WORK_PAINT);
     }
 }
 
+int64_t tui_now_ms(const Tui *ui)
+{
+    return ui->now_ms;
+}
+
 bool tui_animating(const Tui *ui)
 {
-    return ui->animating;
+    return ui->next_frame_ms != INT64_MAX;
+}
+
+int64_t tui_next_frame_ms(const Tui *ui)
+{
+    return ui->next_frame_ms;
 }
 
 Element tui_root(const Tui *ui)

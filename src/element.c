@@ -3,7 +3,7 @@
 #include <assert.h>
 
 #include "internal.h"
-#include "mc/text/utf8.h"
+#include "mc/text/unicode.h"
 
 static const Element NONE = { 0 };
 
@@ -231,7 +231,7 @@ Error element_set_text(Element element, String text, Err *err)
     // The new bytes replace the old even when equal: the caller may free the old.
     node->spec.text = text;
     if (!str_equal(old, text)) {
-        tui_mark(element.owner, utf8_width(old) == utf8_width(text) ? WORK_PAINT : WORK_LAYOUT);
+        tui_mark(element.owner, unicode_width(old) == unicode_width(text) ? WORK_PAINT : WORK_LAYOUT);
     }
     return ERR_OK;
 }

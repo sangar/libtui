@@ -21,13 +21,18 @@
 #include "tui/draw.h"
 #include "tui/element.h"
 #include "tui/field.h"
+#include "tui/headless.h"
 #include "tui/hints.h"
+#include "tui/image.h"
 #include "tui/input.h"
+#include "tui/keys.h"
 #include "tui/layout.h"
 #include "tui/list.h"
 #include "tui/log.h"
 #include "tui/theme.h"
+#include "tui/scroll.h"
 #include "tui/session.h"
+#include "tui/text.h"
 #include "tui/toast.h"
 #include "tui/tui.h"
 
@@ -115,11 +120,8 @@ static String row_text(Fixture *f, int y)
 {
     StringBuilder builder = str_builder_create(f->scratch, 256);
     for (int x = 0; x < screen_width(f->screen); x++) {
-        const Cell *cell = screen_cell(f->screen, x, y);
-        if (cell->glyph != 0) {
-            char bytes[UTF8_MAX_BYTES];
-            str_builder_append(&builder, (String){ bytes, utf8_encode(cell->glyph, bytes) });
-        }
+        char bytes[UTF8_MAX_BYTES];
+        str_builder_append(&builder, screen_cell_text(f->screen, screen_cell(f->screen, x, y), bytes));
     }
     return str_builder_finish(&builder);
 }
@@ -215,6 +217,11 @@ static Workspace workspace_build(Test *test, Fixture *f, Hits *hits)
 #include "test_widgets.c"
 #include "test_theme.c"
 #include "test_session.c"
+#include "test_headless.c"
+#include "test_image.c"
+#include "test_keys.c"
+#include "test_scroll.c"
+#include "test_text.c"
 
 typedef struct {
     const char *name;
@@ -260,8 +267,12 @@ static const TestCase CASES[] = {
     { "reparenting keeps memory bounded", test_reparenting_memory },
     { "the screen writes only what changed", screen_writes_only_what_changed },
     { "the screen keeps wide glyphs whole", screen_keeps_wide_glyphs_whole },
+    { "the screen draws joined characters", screen_draws_joined_characters },
+    { "the screen restores what an unjoined character covers", screen_restores_what_an_unjoined_character_covers },
+    { "the screen keeps characters clean and bounded", screen_keeps_characters_clean_and_bounded },
     { "painting keeps wide glyphs at its edges whole", screen_paint_keeps_wide_glyphs_whole },
     { "graphs plot in braille", graphs_plot_in_braille },
+    { "panels cut titles between characters", panels_cut_titles_between_characters },
     { "panels, meters and sparklines take glyphs", panels_meters_and_sparklines_take_glyphs },
     { "the screen draws styled text", screen_draws_styled_text },
     { "the screen wraps log lines", screen_wraps_log_lines },
@@ -272,14 +283,36 @@ static const TestCase CASES[] = {
     { "rects hold their cells", rects_hold_their_cells },
     { "a list moves its selection with keys and keeps it in view", test_list_keys },
     { "a list takes clicks and the wheel", test_list_pointer },
+    { "a list keeps a margin, wraps and turns whole pages when asked", test_list_options },
+    { "a list of no rows or one stays put", test_list_of_none_and_one },
+    { "a plain list draws only its rows and takes the keys it is given", test_list_plain },
     { "hints that do not fit are left out from the end", test_hints_drop_from_the_end },
     { "a dialog shades the screen, takes focus and leaves on Escape", test_dialog },
     { "a toast fades in, shows and leaves with time", test_toast },
     { "a field takes typing, pastes and Backspace", test_field },
+    { "a field keeps joined characters whole", test_field_keeps_characters_whole },
     { "a log view follows, holds and follows again", test_log_follows_and_holds },
     { "a log view filters, marks and finds the search", test_log_search },
     { "a log view shows a placeholder and a cursor", test_log_placeholder_and_cursor },
     { "a log view shows terminal colours in the theme's", test_log_ansi_in_the_theme },
+    { "a snapshot shows glyphs and styles as text", test_snapshot },
+    { "elements ask for a frame at a time, and playing draws them", test_frames_at_a_time },
+    { "the colour depth changes", test_depth_changes },
+    { "bindable keys read back as they are spelled", test_key_chords_read_back },
+    { "a key triggers its action, and one bound twice is found", test_key_actions },
+    { "keys have names for scripts", test_key_event_names },
+    { "text is edited at its cursor and leaves no copy", test_text_edits },
+    { "a paste goes in clean, and whole or not at all", test_text_pastes },
+    { "text takes readline's keys", test_text_keys },
+    { "the cursor never stops inside a character", test_text_keeps_characters_whole },
+    { "text wraps, and the cursor moves between its rows", test_text_wraps },
+    { "a scrolled view follows its end or holds its place", test_scroll_follows_and_holds },
+    { "a held view keeps its place as entries rewrap and go", test_scroll_keeps_its_place },
+    { "a view holds far down a tall entry", test_scroll_holds_in_a_tall_entry },
+    { "a picture keeps its shape in cells", test_image_cells },
+    { "kitty gets a picture once and shows what is not covered", test_image_kitty },
+    { "pixels are sent again for each frame", test_image_frames },
+    { "iTerm2 shows whole pictures and text erases them", test_image_iterm2 },
     { "every theme reads back from a theme file", test_themes_read_back },
     { "a theme file needs every colour", test_theme_file_needs_every_colour },
     { "a followed theme file is read again when it changes", test_theme_file_reloads_when_changed },
@@ -291,6 +324,8 @@ static const TestCase CASES[] = {
     { "a session animates at its own rate and answers input at its cap", test_session_animates_at_its_own_rate },
     { "a session draws at the tree's colour depth", test_session_draws_at_the_trees_depth },
     { "a session runs again on the same tree", test_session_runs_again_on_the_same_tree },
+    { "a session hears the terminal's answers and wakes when asked", test_session_asks_the_terminal },
+    { "a session lends the terminal and discards input", test_session_lends_the_terminal },
 };
 
 int main(int argc, char **argv)

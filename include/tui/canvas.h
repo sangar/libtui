@@ -18,6 +18,10 @@ Screen *canvas_screen(Canvas *canvas);
 // time, so tui_animating reports true until a frame paints without asking.
 // An element hidden or clipped out of view does not paint, and so stops asking.
 void canvas_animate(const Canvas *canvas);
+// canvas_animate_at asks for a frame once tui_set_time's clock reaches at_ms,
+// for what changes in steps, such as a spinner or a count of seconds. The
+// earliest time any element asks for counts, until the next frame.
+void canvas_animate_at(const Canvas *canvas, int64_t at_ms);
 // canvas_fill blanks rect on the background the element paints over: that of
 // the nearest opaque element from it up, or the theme's, or without a theme
 // the terminal's own.

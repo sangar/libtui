@@ -87,6 +87,82 @@ static void test_list_pointer(Test *test)
     fixture_end(&f);
 }
 
+static void test_list_options(Test *test)
+{
+    Fixture f = fixture_start(12, 5);
+    Element list = tui_list_create(f.ui, (ElementSpec){ 0 },
+                                   (TuiListSpec){ .count = 26, .paint_row = letter_row, .margin = 2,
+                                                  .whole_pages = true, .wrap = true });
+    check(test, element_add(f.root, list, nullptr) == ERR_OK, "add the list");
+    frame(&f);
+    for (int i = 0; i < 3; i++) {
+        tui_dispatch(f.ui, f.scratch, &(Event){ .key = KEY_DOWN });
+    }
+    check(test, tui_list_selected(list) == 3 && tui_list_first(list) == 1, "two rows stay in view below");
+    tui_dispatch(f.ui, f.scratch, &(Event){ .key = KEY_PAGE_DOWN });
+    check(test, tui_list_selected(list) == 8 && tui_list_first(list) == 6, "a page is every row that shows");
+    tui_dispatch(f.ui, f.scratch, &(Event){ .key = KEY_UP });
+    check(test, tui_list_first(list) == 5, "two rows stay in view above");
+    tui_dispatch(f.ui, f.scratch, &(Event){ .key = KEY_HOME });
+    tui_dispatch(f.ui, f.scratch, &(Event){ .key = KEY_UP });
+    check(test, tui_list_selected(list) == 25 && tui_list_first(list) == 21, "up from the first row wraps to the last");
+    tui_dispatch(f.ui, f.scratch, &(Event){ .key = KEY_DOWN });
+    check(test, tui_list_selected(list) == 0 && tui_list_first(list) == 0, "and down from the last to the first");
+    screen_resize(f.screen, 12, 2);
+    frame(&f);
+    tui_dispatch(f.ui, f.scratch, &(Event){ .key = KEY_DOWN });
+    tui_dispatch(f.ui, f.scratch, &(Event){ .key = KEY_DOWN });
+    check(test, tui_list_selected(list) == 2 && tui_list_first(list) == 1, "two rows have no room for a margin");
+    fixture_end(&f);
+}
+
+static void test_list_of_none_and_one(Test *test)
+{
+    Fixture f = fixture_start(12, 5);
+    Picks picks = { 0 };
+    Element list = tui_list_create(f.ui, (ElementSpec){ 0 },
+                                   (TuiListSpec){ .paint_row = letter_row, .changed = record_change,
+                                                  .activate = record_activation, .state = &picks, .margin = 2, .wrap = true });
+    check(test, element_add(f.root, list, nullptr) == ERR_OK, "add the list");
+    for (size_t count = 0; count < 2; count++) {
+        tui_list_set_count(list, count);
+        frame(&f);
+        for (TuiListMove move = TUI_LIST_UP; move <= TUI_LIST_LAST; move++) {
+            tui_list_move(list, move);
+        }
+        check(test, tui_list_selected(list) == 0 && tui_list_first(list) == 0 && picks.changes == 0, "nowhere to move");
+        check(test, tui_list_move(list, TUI_LIST_ACTIVATE) == (count == 1) && picks.activations == count,
+              "only a row activates");
+    }
+    fixture_end(&f);
+}
+
+// filter_keys leaves every letter for a filter.
+static TuiListMove filter_keys(const Event *event, const void *state)
+{
+    return event->key == KEY_DOWN ? TUI_LIST_DOWN : event->key == KEY_TAB ? TUI_LIST_ACTIVATE : TUI_LIST_NOTHING;
+}
+
+static void test_list_plain(Test *test)
+{
+    Fixture f = fixture_start(12, 4);
+    Picks picks = { 0 };
+    Element list = tui_list_create(f.ui, (ElementSpec){ 0 },
+                                   (TuiListSpec){ .count = 3, .paint_row = letter_row, .activate = record_activation,
+                                                  .keys = filter_keys, .state = &picks, .plain = true });
+    check(test, element_add(f.root, list, nullptr) == ERR_OK, "add the list");
+    frame(&f);
+    check(test, glyph_at(&f, 0, 0) == ' ' && glyph_at(&f, 2, 0) == 'a', "no marker beside the selected row");
+    Event letter = char_of('j');
+    check(test, !tui_dispatch(f.ui, f.scratch, &letter) && tui_list_selected(list) == 0, "a letter goes on");
+    tui_dispatch(f.ui, f.scratch, &(Event){ .key = KEY_DOWN });
+    tui_dispatch(f.ui, f.scratch, &(Event){ .key = KEY_TAB });
+    check(test, picks.activated == 1 && picks.activations == 1, "its own keys move and activate");
+    check(test, tui_list_move(list, TUI_LIST_LAST) && tui_list_selected(list) == 2, "a move needs no key or focus");
+    check(test, !tui_list_move(list, TUI_LIST_NOTHING), "and nothing is no move");
+    fixture_end(&f);
+}
+
 static void test_hints_drop_from_the_end(Test *test)
 {
     Fixture f = fixture_start(16, 1);
@@ -185,6 +261,20 @@ static void test_field(Test *test)
     fixture_end(&f);
 }
 
+static void test_field_keeps_characters_whole(Test *test)
+{
+    Fixture f = fixture_start(4, 1);
+    Element field = tui_field_create(f.ui, (ElementSpec){ 0 }, (TuiFieldSpec){ .capacity = 32 });
+    check(test, element_add(f.root, field, nullptr) == ERR_OK, "add the field");
+    tui_field_set_text(field, S("👋🏽👋🏽c"));
+    frame(&f);
+    check_str(test, row_text(&f, 0), S("👋🏽c█"), "the end that fits starts at a whole emoji");
+    tui_dispatch(f.ui, f.scratch, &(Event){ .key = KEY_BACKSPACE });
+    tui_dispatch(f.ui, f.scratch, &(Event){ .key = KEY_BACKSPACE });
+    check_str(test, tui_field_text(field), S("👋🏽"), "Backspace takes one with its skin tone");
+    fixture_end(&f);
+}
+
 // numbered_log is a buffer of count lines, "line 0" on.
 static LogBuffer *numbered_log(int count)
 {
@@ -249,6 +339,13 @@ static void test_log_search(Test *test)
     check(test, tui_log_find(view, f.scratch, true) && position.held && position.anchor == 0,
           "finding an older match holds on it");
     check(test, !tui_log_find(view, f.scratch, true), "there is none older");
+    logbuf_write(log, S("\x1b[32mpa" RING "\x1b[0m " FAMILY " pa\n"));
+    tui_log_search(view, S("A" RING), false);
+    tui_log_scroll(view, 100);
+    frame(&f);
+    check(test, rgb_equal(screen_cell(f.screen, 3, 3)->bg, TEST_THEME.highlight) &&
+                    rgb_equal(screen_cell(f.screen, 9, 3)->bg, TEST_THEME.background),
+          "it marks a letter with its accent, and not one without");
     logbuf_destroy(log);
     fixture_end(&f);
 }

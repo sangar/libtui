@@ -1,7 +1,7 @@
 #include "tui/hints.h"
 
 #include "internal.h"
-#include "mc/text/utf8.h"
+#include "mc/text/unicode.h"
 
 enum { HINT_GAP = 2 };
 
@@ -20,7 +20,7 @@ static HintsState *hints_of(Element element)
 
 static int hint_width(TuiHint hint)
 {
-    return (int)utf8_width(hint.key) + 1 + (int)utf8_width(hint.label);
+    return (int)unicode_width(hint.key) + 1 + (int)unicode_width(hint.label);
 }
 
 static TuiSize hints_measure(const void *state)

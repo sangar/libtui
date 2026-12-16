@@ -3,6 +3,7 @@
 #include <string.h>
 
 #include "internal.h"
+#include "mc/text/unicode.h"
 #include "mc/text/utf8.h"
 #include "tui/input.h"
 
@@ -27,11 +28,6 @@ static String text_of(const FieldState *field)
     return (String){ field->text, field->len };
 }
 
-static bool is_control(uint32_t codepoint)
-{
-    return codepoint < 0x20 || (codepoint >= 0x7f && codepoint < 0xa0);
-}
-
 // append adds the characters of text that are not controls while they fit.
 static void append(FieldState *field, String text)
 {
@@ -52,12 +48,6 @@ static void append(FieldState *field, String text)
     }
 }
 
-static void back_one(FieldState *field)
-{
-    while (field->len > 0 && ((unsigned char)field->text[--field->len] & 0xc0) == 0x80) {
-    }
-}
-
 static bool field_event(Element self, const Event *event, void *state)
 {
     FieldState *field = state;
@@ -68,7 +58,7 @@ static bool field_event(Element self, const Event *event, void *state)
     } else if (event->key == KEY_PASTE) {
         append(field, input_paste_text(event->raw));
     } else if (event->key == KEY_BACKSPACE) {
-        back_one(field);
+        field->len = unicode_grapheme_previous(text_of(field), field->len);
     } else {
         return false;
     }
@@ -83,20 +73,20 @@ static bool field_event(Element self, const Event *event, void *state)
 
 static TuiSize field_measure(const void *state)
 {
-    return (TuiSize){ (int)utf8_width(text_of(state)) + 1, 1 };
+    return (TuiSize){ (int)unicode_width(text_of(state)) + 1, 1 };
 }
 
 // shown_tail is the end of text that fits in width with the cursor after it.
 static String shown_tail(String text, int width)
 {
-    int columns = (int)utf8_width(text);
-    size_t position = 0;
-    while (columns + 1 > width && position < text.len) {
-        uint32_t codepoint;
-        utf8_decode(text, &position, &codepoint);
-        columns -= utf8_codepoint_width(codepoint);
+    int columns = (int)unicode_width(text);
+    size_t start = 0;
+    while (columns + 1 > width && start < text.len) {
+        size_t next = unicode_grapheme_next(text, start);
+        columns -= (int)unicode_width(str_slice(text, start, next));
+        start = next;
     }
-    return str_slice(text, position, text.len);
+    return str_slice(text, start, text.len);
 }
 
 // field_paint draws the text, and with focus a cursor cell after it: in the

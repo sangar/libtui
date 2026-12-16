@@ -486,12 +486,10 @@ static void print_screen(Screen *screen, Arena *scratch)
         StringBuilder line = str_builder_create(scratch, 256);
         size_t kept = 0;
         for (int x = 0; x < screen_width(screen); x++) {
-            uint32_t glyph = screen_cell(screen, x, y)->glyph;
-            if (glyph != 0) {
-                char bytes[UTF8_MAX_BYTES];
-                str_builder_append(&line, (String){ bytes, utf8_encode(glyph, bytes) });
-                kept = glyph != ' ' ? line.len : kept;
-            }
+            const Cell *cell = screen_cell(screen, x, y);
+            char bytes[UTF8_MAX_BYTES];
+            str_builder_append(&line, screen_cell_text(screen, cell, bytes));
+            kept = cell->glyph != ' ' ? line.len : kept;
         }
         printf("%.*s\n", (int)kept, line.data);
         arena_release(mark);
