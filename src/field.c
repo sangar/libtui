@@ -27,11 +27,6 @@ static String text_of(const FieldState *field)
     return (String){ field->text, field->len };
 }
 
-static bool is_control(uint32_t codepoint)
-{
-    return codepoint < 0x20 || (codepoint >= 0x7f && codepoint < 0xa0);
-}
-
 // append adds the characters of text that are not controls while they fit.
 static void append(FieldState *field, String text)
 {

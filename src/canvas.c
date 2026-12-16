@@ -7,7 +7,7 @@
 const Rgb TUI_INK = { 0xd0, 0xd0, 0xd0 };
 const Rgb TUI_PAPER = { 0x00, 0x00, 0x00 };
 
-static bool is_control(uint32_t codepoint)
+bool is_control(uint32_t codepoint)
 {
     return codepoint < 0x20 || (codepoint >= 0x7f && codepoint < 0xa0);
 }

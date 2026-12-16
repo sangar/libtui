@@ -30,6 +30,7 @@
 #include "tui/log.h"
 #include "tui/theme.h"
 #include "tui/session.h"
+#include "tui/text.h"
 #include "tui/toast.h"
 #include "tui/tui.h"
 
@@ -219,6 +220,7 @@ static Workspace workspace_build(Test *test, Fixture *f, Hits *hits)
 #include "test_session.c"
 #include "test_headless.c"
 #include "test_keys.c"
+#include "test_text.c"
 
 typedef struct {
     const char *name;
@@ -293,6 +295,11 @@ static const TestCase CASES[] = {
     { "bindable keys read back as they are spelled", test_key_chords_read_back },
     { "a key triggers its action, and one bound twice is found", test_key_actions },
     { "keys have names for scripts", test_key_event_names },
+    { "text is edited at its cursor and leaves no copy", test_text_edits },
+    { "a paste goes in clean, and whole or not at all", test_text_pastes },
+    { "text takes readline's keys", test_text_keys },
+    { "the cursor never stops inside a character", test_text_keeps_characters_whole },
+    { "text wraps, and the cursor moves between its rows", test_text_wraps },
     { "every theme reads back from a theme file", test_themes_read_back },
     { "a theme file needs every colour", test_theme_file_needs_every_colour },
     { "a followed theme file is read again when it changes", test_theme_file_reloads_when_changed },
