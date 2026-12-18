@@ -86,6 +86,23 @@ static void test_image_frames(Test *test)
     screen_destroy(screen);
 }
 
+static void test_image_under_text(Test *test)
+{
+    Screen *screen = image_screen(test, 10, 8);
+    TuiImage under = { .id = 11, .kind = TUI_IMAGE_RGB, .size = { 1, 2 }, .data = S("abcdef"), .z = -1 };
+    tui_image_draw(screen, (Rect){ 0, 0, 4, 4 }, under);
+    screen_paint(screen, (Rect){ 1, 1, 3, 1 }, (Rgb){ 40, 40, 40 });
+    screen_text(screen, 2, 1, 1, S("▶"), (Rgb){ 255, 255, 255 }, 0);
+    String whole = image_render(test, screen);
+    check(test, str_contains(whole, S("▶")) && str_contains(whole, S(",c=4,r=4,z=-1073741825,")) && !str_contains(whole, S("a=p")),
+          "a picture under the text stays whole under what is drawn on it, sent with kitty's z");
+    tui_image_draw(screen, (Rect){ 0, 0, 4, 4 }, under);
+    screen_paint_default(screen, (Rect){ 0, 1, 10, 1 }, (Rgb){ 0 });
+    check(test, str_contains(image_render(test, screen), S("\x1b_Ga=p,i=11,p=1,c=4,r=1,z=-1073741825,")),
+          "the terminal's own background, which would show it through, cuts it");
+    screen_destroy(screen);
+}
+
 static void test_image_iterm2(Test *test)
 {
     Screen *screen = image_screen(test, 10, 8);

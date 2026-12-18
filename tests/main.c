@@ -313,6 +313,7 @@ static const TestCase CASES[] = {
     { "a picture keeps its shape in cells", test_image_cells },
     { "kitty gets a picture once and shows what is not covered", test_image_kitty },
     { "pixels are sent again for each frame", test_image_frames },
+    { "a picture can be under the text", test_image_under_text },
     { "iTerm2 shows whole pictures and text erases them", test_image_iterm2 },
     { "every theme reads back from a theme file", test_themes_read_back },
     { "a theme file needs every colour", test_theme_file_needs_every_colour },

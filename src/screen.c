@@ -243,6 +243,14 @@ static void keep_whole(Screen *screen, Rect shown)
     }
 }
 
+// under_text says whether the picture marked mark is under the text, so
+// that what is drawn on its cells shows over it instead of cutting it.
+static bool under_text(const Screen *screen, uint8_t mark)
+{
+    const TuiImage *image = mark != 0 ? &screen->images.items[mark - 1].image : nullptr;
+    return image != nullptr && image->z < 0 && image->kind != TUI_IMAGE_ITERM2;
+}
+
 void screen_paint(Screen *screen, Rect rect, Rgb bg)
 {
     Rect on_grid = { rect.x + screen->origin_x, rect.y + screen->origin_y, rect.width, rect.height };
@@ -251,7 +259,8 @@ void screen_paint(Screen *screen, Rect rect, Rgb bg)
         for (int x = rect.x; x < rect.x + rect.width; x++) {
             Cell *cell = screen_cell(screen, x, y);
             if (cell != nullptr) {
-                *cell = (Cell) { .glyph = ' ', .fg = bg, .bg = bg };
+                uint8_t image = under_text(screen, cell->image) ? cell->image : 0;
+                *cell = (Cell) { .glyph = ' ', .fg = bg, .bg = bg, .image = image };
             }
         }
     }
@@ -265,6 +274,7 @@ void screen_paint_default(Screen *screen, Rect rect, Rgb bg)
             Cell *cell = screen_cell(screen, x, y);
             if (cell != nullptr) {
                 cell->attrs = ATTR_DEFAULT_BG;
+                cell->image = 0;
             }
         }
     }
@@ -292,7 +302,7 @@ static void set_cell(Screen *screen, int x, int y, uint32_t glyph, Rgb fg, uint8
     cell->fg = fg;
     cell->attrs = (uint8_t)((attrs & ~ATTR_DEFAULT_BG) | (cell->attrs & ATTR_DEFAULT_BG));
     cell->link = 0;
-    cell->image = 0;
+    cell->image = under_text(screen, cell->image) ? cell->image : 0;
 }
 
 // cluster_id is the id of a character of several code points, encoded anew
