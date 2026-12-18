@@ -33,13 +33,17 @@ typedef struct TuiSessionModes {
 // resize, a wake or a tick, 60 when not positive; animate_fps caps them while
 // only an animation asks for frames, at most max_fps and max_fps when not
 // positive. With background the session asks for the terminal's background
-// colour, and calls it if the terminal answers. max_size caps the screen on a
-// larger terminal, in each direction it is positive.
+// colour, and calls it if the terminal answers. With images it asks whether
+// the terminal shows tui_image_draw's kitty pictures, and calls it with the
+// answer if the terminal gives one; until then, take it that they do not
+// show. max_size caps the screen on a larger terminal, in each direction it
+// is positive.
 typedef struct TuiSessionLoop {
     bool (*event)(TuiSession *session, const Event *event, void *context);
     Error (*tick)(TuiSession *session, void *context, Err *err);
     void (*draw)(Screen *screen, void *context);
     void (*background)(TuiSession *session, Rgb background, void *context);
+    void (*images)(TuiSession *session, bool shown, void *context);
     void *context;
     int tick_ms;
     int max_fps;
