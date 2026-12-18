@@ -8,10 +8,17 @@
 
 enum { GLYPH_SELECTED = 0x258E }; // ▎
 
+// ListView is where the rows show from: the first row, and how many of its
+// lines are above the list.
+typedef struct ListView {
+    size_t first;
+    int skip;
+} ListView;
+
 typedef struct ListState {
     TuiListSpec spec;
     size_t selected;
-    size_t first; // the first row shown, as of the last move
+    ListView view; // as of the last move
 } ListState;
 
 static void list_paint(Canvas *canvas, const void *state);
@@ -65,29 +72,69 @@ static size_t margin_for(const ListState *list, int lines, int width)
     return 0;
 }
 
-// first_shown is the first row to show in lines at width: the one shown
-// last, moved only as far as the selection and its margin need, and no
-// further down than the rows fill.
-static size_t first_shown(const ListState *list, int lines, int width)
+// ending_at is the view whose last line is row last's, or that shows every
+// row from the first when they take fewer lines.
+static ListView ending_at(const ListState *list, size_t last, int lines, int width)
+{
+    size_t first = last + 1;
+    int room = lines;
+    while (first > 0 && room > 0) {
+        first--;
+        int height = row_lines(list, first, width);
+        if (height >= room) {
+            return (ListView){ first, height - room };
+        }
+        room -= height;
+    }
+    return (ListView){ min_size(first, last), 0 };
+}
+
+static bool view_before(ListView a, ListView b)
+{
+    return a.first < b.first || (a.first == b.first && a.skip < b.skip);
+}
+
+// view_in is where the rows show from in lines at width. A selected row
+// taller than the list fills it, from where it was scrolled to. Otherwise the
+// last view moves only as far as the selection and its margin need to show
+// whole, and no further down than the rows fill.
+static ListView view_in(const ListState *list, int lines, int width)
 {
     if (list->spec.count == 0) {
-        return 0;
+        return (ListView){ 0 };
+    }
+    int beyond = row_lines(list, list->selected, width) - lines;
+    if (beyond > 0) {
+        int skip = list->view.first == list->selected ? list->view.skip : 0;
+        return (ListView){ list->selected, skip < 0 ? 0 : skip > beyond ? beyond : skip };
     }
     size_t margin = margin_for(list, lines, width);
     size_t above = list->selected > margin ? list->selected - margin : 0;
     size_t below = min_size(list->selected + margin, list->spec.count - 1);
-    size_t first = min_size(list->first, above);
-    first = max_size(first, min_size(fits_from(list, below, lines, width), list->selected));
-    return min_size(first, fits_from(list, list->spec.count - 1, lines, width));
+    ListView view = list->view;
+    if (view.first >= list->spec.count || view.first > above || (view.first == above && view.skip > 0)) {
+        view = (ListView){ min_size(view.first, above), 0 };
+    }
+    ListView needed = ending_at(list, below, lines, width);
+    if (view_before(view, needed)) {
+        view = needed;
+    }
+    ListView end = ending_at(list, list->spec.count - 1, lines, width);
+    return view_before(end, view) ? end : view;
 }
 
-// rows_shown is how many rows from first show whole in lines, at least one.
-static size_t rows_shown(const ListState *list, size_t first, int lines, int width)
+// rows_shown is how many rows of view show whole in lines, at least one.
+static size_t rows_shown(const ListState *list, ListView view, int lines, int width)
 {
-    size_t shown = 0;
+    size_t row = view.first;
     int used = 0;
-    while (first + shown < list->spec.count) {
-        int more = row_lines(list, first + shown, width);
+    if (view.skip > 0) {
+        used = row_lines(list, row, width) - view.skip;
+        row++;
+    }
+    size_t shown = 0;
+    while (row + shown < list->spec.count) {
+        int more = row_lines(list, row + shown, width);
         if (more > lines - used) {
             break;
         }
@@ -113,25 +160,33 @@ static int width_in(Element list)
     return width > 0 ? width : 0;
 }
 
-static size_t first_in(Element list, const ListState *state)
+static void store_view(Element list, ListState *state)
 {
-    return first_shown(state, lines_in(list, state), width_in(list));
+    state->view = view_in(state, lines_in(list, state), width_in(list));
+    element_invalidate(list, WORK_PAINT);
 }
 
-static void move_to(Element list, ListState *state, size_t row)
+// move_to selects row, or the last past the end. A row taller than the list
+// that it moves to shows from its last line when from_below, else its first.
+static void move_to(Element list, ListState *state, size_t row, bool from_below)
 {
     if (state->spec.count == 0) {
         return;
     }
-    state->selected = min_size(row, state->spec.count - 1);
-    state->first = first_in(list, state);
-    element_invalidate(list, WORK_PAINT);
+    row = min_size(row, state->spec.count - 1);
+    if (row != state->selected) {
+        state->selected = row;
+        if (row_lines(state, row, width_in(list)) > lines_in(list, state)) {
+            state->view = (ListView){ row, from_below ? INT_MAX : 0 };
+        }
+    }
+    store_view(list, state);
 }
 
-static void user_moves(Element list, ListState *state, size_t row)
+static void user_moves(Element list, ListState *state, size_t row, bool from_below)
 {
     size_t before = state->selected;
-    move_to(list, state, row);
+    move_to(list, state, row, from_below);
     if (state->selected != before && state->spec.changed != nullptr) {
         state->spec.changed(list, state->selected, state->spec.state);
     }
@@ -194,6 +249,34 @@ static bool activate(Element list, ListState *state)
     return true;
 }
 
+// scroll_within scrolls a selected row taller than the list a line or a page
+// for move, and reports whether it did; at its edge, move goes on to the next
+// row.
+static bool scroll_within(ListState *list, TuiListMove move, int lines, int width)
+{
+    if (list->spec.count == 0 || lines <= 0) {
+        return false;
+    }
+    int beyond = row_lines(list, list->selected, width) - lines;
+    if (beyond <= 0) {
+        return false;
+    }
+    int page = list->spec.whole_pages ? lines : lines > 1 ? lines - 1 : 1;
+    int by = move == TUI_LIST_UP          ? -1
+             : move == TUI_LIST_DOWN      ? 1
+             : move == TUI_LIST_PAGE_UP   ? -page
+             : move == TUI_LIST_PAGE_DOWN ? page
+                                          : 0;
+    int from = view_in(list, lines, width).skip;
+    int to = from + by;
+    to = to < 0 ? 0 : to > beyond ? beyond : to;
+    if (to == from) {
+        return false;
+    }
+    list->view = (ListView){ list->selected, to };
+    return true;
+}
+
 static bool apply(Element self, ListState *list, TuiListMove move)
 {
     if (move == TUI_LIST_NOTHING || move == TUI_LIST_ACTIVATE) {
@@ -201,28 +284,43 @@ static bool apply(Element self, ListState *list, TuiListMove move)
     }
     int lines = lines_in(self, list);
     int width = width_in(self);
-    user_moves(self, list, target(list, move, rows_shown(list, first_shown(list, lines, width), lines, width)));
+    if (scroll_within(list, move, lines, width)) {
+        element_invalidate(self, WORK_PAINT);
+        return true;
+    }
+    size_t shown = rows_shown(list, view_in(list, lines, width), lines, width);
+    user_moves(self, list, target(list, move, shown), move == TUI_LIST_UP || move == TUI_LIST_PAGE_UP);
+    if (move == TUI_LIST_FIRST || move == TUI_LIST_LAST) {
+        // Home and End go to the first or last line, even of the row selected already.
+        list->view = (ListView){ list->selected, move == TUI_LIST_LAST ? INT_MAX : 0 };
+        store_view(self, list);
+    }
     return true;
 }
 
 static bool pointer_event(Element self, ListState *list, const Event *event)
 {
+    int lines = lines_in(self, list);
+    int width = width_in(self);
     if (event->mouse == MOUSE_WHEEL_UP || event->mouse == MOUSE_WHEEL_DOWN) {
         bool up = event->mouse == MOUSE_WHEEL_UP;
-        user_moves(self, list, up ? (list->selected > 0 ? list->selected - 1 : 0) : list->selected + 1);
+        if (scroll_within(list, up ? TUI_LIST_UP : TUI_LIST_DOWN, lines, width)) {
+            element_invalidate(self, WORK_PAINT);
+            return true;
+        }
+        user_moves(self, list, up ? (list->selected > 0 ? list->selected - 1 : 0) : list->selected + 1, up);
         return true;
     }
     if (event->mouse != MOUSE_PRESS) {
         return false;
     }
-    int lines = lines_in(self, list);
-    int width = width_in(self);
     int y = event->y - node_inset(node_of(self)) - (int)header_rows(list);
     if (y < 0 || y >= lines) {
         return true;
     }
-    size_t row = first_shown(list, lines, width);
-    for (int top = 0; row < list->spec.count; row++) {
+    ListView view = view_in(list, lines, width);
+    size_t row = view.first;
+    for (int top = -view.skip; row < list->spec.count; row++) {
         int height = row_lines(list, row, width);
         if (y - top < height) {
             break;
@@ -235,7 +333,7 @@ static bool pointer_event(Element self, ListState *list, const Event *event)
     if (row == list->selected) {
         activate(self, list);
     } else {
-        user_moves(self, list, row);
+        user_moves(self, list, row, row < list->selected);
     }
     return true;
 }
@@ -282,17 +380,18 @@ static void list_paint(Canvas *canvas, const void *state)
     TuiSize size = canvas_size(canvas);
     int header = (int)header_rows(list);
     int lines = size.height > header ? size.height - header : 0;
-    size_t first = first_shown(list, lines, size.width);
+    ListView view = view_in(list, lines, size.width);
     if (list->spec.paint_header != nullptr) {
         Canvas line = canvas_part(canvas, (Rect){ 0, 0, size.width, 1 });
         canvas_enter(&line);
         list->spec.paint_header(&line, list->spec.state);
     }
     bool focused = element_equal(canvas->element, canvas->element.owner->focus);
-    size_t row = first;
-    for (int y = 0; y < lines && row < list->spec.count; row++) {
+    Canvas rows = canvas_part(canvas, (Rect){ 0, header, size.width, lines });
+    size_t row = view.first;
+    for (int y = -view.skip; y < lines && row < list->spec.count; row++) {
         int height = row_lines(list, row, size.width);
-        Canvas part = canvas_part(canvas, (Rect){ 0, header + y, size.width, height });
+        Canvas part = canvas_part(&rows, (Rect){ 0, y, size.width, height });
         canvas_enter(&part);
         if (row == list->selected && !list->spec.plain) {
             paint_selection(&part, focused);
@@ -300,7 +399,7 @@ static void list_paint(Canvas *canvas, const void *state)
         list->spec.paint_row(&part, row, row == list->selected, list->spec.state);
         y = height < lines - y ? y + height : lines;
     }
-    draw_thumb(canvas->screen, canvas->element, first, row - first, list->spec.count);
+    draw_thumb(canvas->screen, canvas->element, view.first, row - view.first, list->spec.count);
     canvas_enter(canvas);
 }
 
@@ -328,7 +427,7 @@ void tui_list_set_count(Element list, size_t count)
     }
     state->spec.count = count;
     state->selected = count > 0 ? min_size(state->selected, count - 1) : 0;
-    state->first = first_in(list, state);
+    store_view(list, state);
     element_invalidate(list, WORK_LAYOUT);
 }
 
@@ -341,13 +440,13 @@ size_t tui_list_selected(Element list)
 size_t tui_list_first(Element list)
 {
     const ListState *state = list_of(list);
-    return state != nullptr ? first_in(list, state) : 0;
+    return state != nullptr ? view_in(state, lines_in(list, state), width_in(list)).first : 0;
 }
 
 void tui_list_select(Element list, size_t row)
 {
     ListState *state = list_of(list);
     if (state != nullptr) {
-        move_to(list, state, row);
+        move_to(list, state, row, row < state->selected);
     }
 }

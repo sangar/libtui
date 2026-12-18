@@ -23,8 +23,11 @@ typedef enum TuiListMove {
 // holds the selection marker; the selected row shows over the selection bar.
 // With plain the list draws neither, and paint_row shows the selection
 // itself. height, when set, is how many lines row takes at width, the
-// rows' width, 0 until the list is laid out; a row taller than the list shows
-// its first lines, and the list's measured size counts a line a row. paint_header, when set, paints a row
+// rows' width, 0 until the list is laid out; the list's measured size counts
+// a line a row. A selected row taller than the list fills it: up and down
+// scroll it a line, page up and down a page, and past its edge go on to the
+// next row. It shows from its first line when entered from above, and from
+// its last when entered from below or by End. paint_header, when set, paints a row
 // that stays at the top. changed hears when the user moves the selection, and
 // activate when they press Enter or click the selected row. state is
 // borrowed and passed to each.

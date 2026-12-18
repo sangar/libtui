@@ -286,6 +286,7 @@ static const TestCase CASES[] = {
     { "a list takes clicks and the wheel", test_list_pointer },
     { "a list keeps a margin, wraps and turns whole pages when asked", test_list_options },
     { "a list shows rows of different heights", test_list_heights },
+    { "a list scrolls through a row taller than itself", test_list_tall_rows },
     { "a list of no rows or one stays put", test_list_of_none_and_one },
     { "a plain list draws only its rows and takes the keys it is given", test_list_plain },
     { "hints that do not fit are left out from the end", test_hints_drop_from_the_end },

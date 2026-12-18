@@ -122,12 +122,19 @@ static int letter_height(size_t row, int width, const void *state)
     return (int)(row % 3) + 1;
 }
 
-// tall_row paints row as a letter on each of its lines.
+// tall_row paints row as a letter on each of its lines, and the line's number after it.
 static void tall_row(Canvas *canvas, size_t row, bool selected, const void *state)
 {
     for (int y = 0; y < canvas_size(canvas).height; y++) {
         canvas_glyph(canvas, 2, y, 'a' + (uint32_t)row, TUI_TEST_INK, 0);
+        canvas_glyph(canvas, 3, y, '1' + (uint32_t)y, TUI_TEST_INK, 0);
     }
+}
+
+// shows_line is whether line y of a bordered list shows line number of row letter.
+static bool shows_line(Fixture *f, int y, char letter, char number)
+{
+    return glyph_at(f, 3, y) == (uint32_t)letter && glyph_at(f, 4, y) == (uint32_t)number;
 }
 
 static void test_list_heights(Test *test)
@@ -143,16 +150,57 @@ static void test_list_heights(Test *test)
     tui_dispatch(f.ui, f.scratch, &(Event){ .key = KEY_DOWN });
     tui_dispatch(f.ui, f.scratch, &(Event){ .key = KEY_DOWN });
     frame(&f);
-    check(test, glyph_at(&f, 3, 1) == 'c' && glyph_at(&f, 3, 3) == 'c' && glyph_at(&f, 3, 4) == 'd',
-          "the selected row shows whole");
-    check(test, glyph_at(&f, 1, 1) == U'▎' && glyph_at(&f, 1, 3) == U'▎' && glyph_at(&f, 1, 4) != U'▎',
+    check(test, shows_line(&f, 1, 'b', '2') && shows_line(&f, 2, 'c', '1') && shows_line(&f, 4, 'c', '3'),
+          "the list scrolls only as far as the selected row needs");
+    check(test, glyph_at(&f, 1, 1) != U'▎' && glyph_at(&f, 1, 2) == U'▎' && glyph_at(&f, 1, 4) == U'▎',
           "the marker runs down every line of the selection");
-    tui_dispatch(f.ui, f.scratch, &(Event){ .key = KEY_MOUSE, .mouse = MOUSE_PRESS, .x = 4, .y = 4 });
-    check(test, tui_list_selected(list) == 3, "a click selects the row on its line");
+    tui_dispatch(f.ui, f.scratch, &(Event){ .key = KEY_MOUSE, .mouse = MOUSE_PRESS, .x = 4, .y = 1 });
+    check(test, tui_list_selected(list) == 1, "a click selects the row on its line");
     tui_list_select(list, 2);
     screen_resize(f.screen, 12, 4);
     frame(&f);
     check(test, glyph_at(&f, 3, 1) == 'c' && glyph_at(&f, 3, 2) == 'c', "a row taller than the list shows its first lines");
+    fixture_end(&f);
+}
+
+// odd_rows_tall makes every second row six lines high, the rest one.
+static int odd_rows_tall(size_t row, int width, const void *state)
+{
+    return row % 2 == 1 ? 6 : 1;
+}
+
+static void press_key(Fixture *f, Key key)
+{
+    tui_dispatch(f->ui, f->scratch, &(Event){ .key = key });
+    frame(f);
+}
+
+static void test_list_tall_rows(Test *test)
+{
+    Fixture f = fixture_start(12, 6);
+    Element list = tui_list_create(f.ui, (ElementSpec){ .border = BORDER_NORMAL },
+                                   (TuiListSpec){ .count = 4, .paint_row = tall_row, .height = odd_rows_tall });
+    check(test, element_add(f.root, list, nullptr) == ERR_OK, "add the list");
+    frame(&f);
+    press_key(&f, KEY_DOWN);
+    check(test, shows_line(&f, 1, 'b', '1') && shows_line(&f, 4, 'b', '4'),
+          "entering a row taller than the list from above shows its first lines");
+    press_key(&f, KEY_DOWN);
+    check(test, tui_list_selected(list) == 1 && shows_line(&f, 1, 'b', '2'), "down scrolls it a line, keeping it selected");
+    press_key(&f, KEY_PAGE_DOWN);
+    check(test, shows_line(&f, 1, 'b', '3') && shows_line(&f, 4, 'b', '6'), "page down scrolls a page, as far as its end");
+    press_key(&f, KEY_DOWN);
+    check(test, tui_list_selected(list) == 2 && shows_line(&f, 3, 'b', '6') && shows_line(&f, 4, 'c', '1'),
+          "past its end, down selects the next row");
+    press_key(&f, KEY_UP);
+    check(test, tui_list_selected(list) == 1 && shows_line(&f, 1, 'b', '3') && shows_line(&f, 4, 'b', '6'),
+          "entering it from below shows its last lines");
+    tui_dispatch(f.ui, f.scratch, &(Event){ .key = KEY_MOUSE, .mouse = MOUSE_WHEEL_UP, .x = 4, .y = 2 });
+    frame(&f);
+    check(test, tui_list_selected(list) == 1 && shows_line(&f, 1, 'b', '2'), "the wheel scrolls it too");
+    press_key(&f, KEY_END);
+    check(test, tui_list_selected(list) == 3 && shows_line(&f, 1, 'd', '3') && shows_line(&f, 4, 'd', '6'),
+          "the last row shows its end");
     fixture_end(&f);
 }
 
