@@ -432,20 +432,41 @@ static bool apply(Element self, ListState *list, TuiListMove move)
     return true;
 }
 
+// row_at finds the row on line y of the rows and which of its lines that is,
+// and reports whether there is one.
+static bool row_at(const ListState *list, int y, int lines, int width, size_t *row, int *line)
+{
+    if (y < 0 || y >= lines || list->spec.count == 0) {
+        return false;
+    }
+    ListView view = view_in(list, lines, width);
+    int top = top_of(list, view, lines, width);
+    for (size_t at = view.first; at < list->spec.count && top <= y; at++) {
+        int height = row_lines(list, at, width);
+        if (y - top < height) {
+            *row = at;
+            *line = y - top;
+            return true;
+        }
+        top += height;
+    }
+    return false;
+}
+
 static bool pointer_event(Element self, ListState *list, const Event *event)
 {
     int lines = lines_in(self, list);
     int width = width_in(self);
     bool wheel = event->mouse == MOUSE_WHEEL_UP || event->mouse == MOUSE_WHEEL_DOWN;
-    if (list->spec.scroll) {
-        if (wheel && list->spec.count > 0) {
-            scroll_lines(list, event->mouse == MOUSE_WHEEL_UP ? -WHEEL_LINES : WHEEL_LINES, lines, width);
+    bool up = event->mouse == MOUSE_WHEEL_UP;
+    if (wheel && list->spec.scroll) {
+        if (list->spec.count > 0) {
+            scroll_lines(list, up ? -WHEEL_LINES : WHEEL_LINES, lines, width);
             element_invalidate(self, WORK_PAINT);
         }
-        return wheel || event->mouse == MOUSE_PRESS;
+        return true;
     }
     if (wheel) {
-        bool up = event->mouse == MOUSE_WHEEL_UP;
         if (scroll_within(list, up ? TUI_LIST_UP : TUI_LIST_DOWN, lines, width)) {
             element_invalidate(self, WORK_PAINT);
             return true;
@@ -456,30 +477,19 @@ static bool pointer_event(Element self, ListState *list, const Event *event)
     if (event->mouse != MOUSE_PRESS) {
         return false;
     }
-    int y = event->y - node_inset(node_of(self)) - (int)header_rows(list);
-    if (y < 0 || y >= lines) {
+    int inset = node_inset(node_of(self));
+    size_t row;
+    int line;
+    if (!row_at(list, event->y - inset - (int)header_rows(list), lines, width, &row, &line)) {
         return true;
     }
-    ListView view = view_in(list, lines, width);
-    size_t row = view.first;
-    int top = top_of(list, view, lines, width);
-    if (y < top) {
-        return true;
-    }
-    for (; row < list->spec.count; row++) {
-        int height = row_lines(list, row, width);
-        if (y - top < height) {
-            break;
-        }
-        top += height;
-    }
-    if (row >= list->spec.count) {
-        return true;
-    }
-    if (row == list->selected) {
+    if (!list->spec.scroll && row == list->selected) {
         activate(self, list);
-    } else {
+    } else if (!list->spec.scroll) {
         user_moves(self, list, row, row < list->selected);
+    }
+    if (list->spec.click != nullptr) {
+        list->spec.click(self, row, event->x - inset, line, list->spec.state);
     }
     return true;
 }
