@@ -10,6 +10,7 @@
 #include "mc/platform/platform.h"
 #include "mc/platform/pty.h"
 #include "mc/term/ansi.h"
+#include "mc/term/reply.h"
 #include "mc/term/layout.h"
 #include "mc/term/progress.h"
 #include "tui/screen.h"
