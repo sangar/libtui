@@ -83,7 +83,9 @@ int screen_text(Screen *screen, int x, int y, int max_columns, String text, Rgb 
 // screen_styled is screen_text for text styled with SGR sequences, such as
 // what style_append, box_render and progress_append write: they set the
 // colours, attributes and reverse video, and a reset goes back to fg and
-// attrs over the backgrounds already there. Other escape sequences are
+// attrs over the backgrounds already there. An OSC 8 sequence makes the
+// characters after it a hyperlink to its uri, as screen_link takes one, until
+// one with an empty uri; a reset keeps the link. Other escape sequences are
 // skipped.
 int screen_styled(Screen *screen, int x, int y, int max_columns, String text, Rgb fg, uint8_t attrs);
 

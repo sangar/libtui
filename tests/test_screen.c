@@ -360,6 +360,23 @@ static void screen_writes_hyperlinks(Test *test)
     screen_destroy(screen);
 }
 
+static void screen_wraps_hyperlinks(Test *test)
+{
+    Screen *screen = screen_create(COLOR_DEPTH_NONE);
+    screen_resize(screen, 3, 2);
+    screen_wrapped(screen, (Rect){ 0, 0, 3, 2 }, 0,
+                   S("a\x1b]8;id=1;https://example.com/\x1b\\bc\x1b[0md\x1b]8;;\x07" "e"),
+                   (TextStyle){ .fg = WHITE });
+    uint16_t link = screen_link(screen, S("https://example.com/"));
+    check(test, screen_cell(screen, 0, 0)->link == 0 && screen_cell(screen, 1, 0)->link == link &&
+                    screen_cell(screen, 2, 0)->link == link,
+          "the characters after a link's start are part of it");
+    check(test, screen_cell(screen, 0, 1)->link == link, "a reset keeps the link, and it wraps along");
+    check(test, screen_cell(screen, 1, 1)->link == 0, "a link to nothing ends it");
+    check_str(test, screen_row(test, screen, 1), S("de "), "the escapes take no columns");
+    screen_destroy(screen);
+}
+
 static void rects_hold_their_cells(Test *test)
 {
     Rect rect = { 2, 3, 4, 5 };

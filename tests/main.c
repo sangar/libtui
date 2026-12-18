@@ -280,6 +280,7 @@ static const TestCase CASES[] = {
     { "the screen keeps the terminal colours", screen_keeps_the_terminal_colours },
     { "the screen fades toward a colour", screen_fades_toward_a_colour },
     { "the screen writes hyperlinks", screen_writes_hyperlinks },
+    { "the screen wraps hyperlinks", screen_wraps_hyperlinks },
     { "rects hold their cells", rects_hold_their_cells },
     { "a list moves its selection with keys and keeps it in view", test_list_keys },
     { "a list takes clicks and the wheel", test_list_pointer },
