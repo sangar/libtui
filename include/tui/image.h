@@ -15,13 +15,17 @@ typedef enum TuiImageKind { TUI_IMAGE_PNG, TUI_IMAGE_RGB, TUI_IMAGE_ITERM2 } Tui
 // programs' pictures share, so pick it at random. size is in pixels. data is
 // borrowed: it must be there at every screen_render until tui_image_forget.
 // Kitty gets it once, and again when version changes, as for the next frame
-// of an animation.
+// of an animation. z below 0 puts it under the text and the cells'
+// backgrounds, in kitty's protocol: what is drawn on its cells after it shows
+// over it, but blanks on the terminal's own background, which it would show
+// through, still cut it. At 0, and always in iTerm2's, it is over the text.
 typedef struct TuiImage {
     uint32_t id;
     TuiImageKind kind;
     TuiSize size;
     String data;
     uint64_t version;
+    int z;
 } TuiImage;
 
 // tui_image_cells is how many cells of cell pixels show a picture of image
