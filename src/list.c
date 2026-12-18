@@ -123,6 +123,20 @@ static ListView view_in(const ListState *list, int lines, int width)
     return view_before(end, view) ? end : view;
 }
 
+// top_of is the line view's first row starts on: above the list by the lines
+// it skips, or with from_bottom as far down as rows that all fit leave room.
+static int top_of(const ListState *list, ListView view, int lines, int width)
+{
+    if (!list->spec.from_bottom || view.first > 0 || view.skip > 0) {
+        return -view.skip;
+    }
+    int used = 0;
+    for (size_t row = 0; row < list->spec.count && used < lines; row++) {
+        used += row_lines(list, row, width);
+    }
+    return used < lines ? lines - used : 0;
+}
+
 // rows_shown is how many rows of view show whole in lines, at least one.
 static size_t rows_shown(const ListState *list, ListView view, int lines, int width)
 {
@@ -320,7 +334,11 @@ static bool pointer_event(Element self, ListState *list, const Event *event)
     }
     ListView view = view_in(list, lines, width);
     size_t row = view.first;
-    for (int top = -view.skip; row < list->spec.count; row++) {
+    int top = top_of(list, view, lines, width);
+    if (y < top) {
+        return true;
+    }
+    for (; row < list->spec.count; row++) {
         int height = row_lines(list, row, width);
         if (y - top < height) {
             break;
@@ -389,7 +407,7 @@ static void list_paint(Canvas *canvas, const void *state)
     bool focused = element_equal(canvas->element, canvas->element.owner->focus);
     Canvas rows = canvas_part(canvas, (Rect){ 0, header, size.width, lines });
     size_t row = view.first;
-    for (int y = -view.skip; y < lines && row < list->spec.count; row++) {
+    for (int y = top_of(list, view, lines, size.width); y < lines && row < list->spec.count; row++) {
         int height = row_lines(list, row, size.width);
         Canvas part = canvas_part(&rows, (Rect){ 0, y, size.width, height });
         canvas_enter(&part);

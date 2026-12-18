@@ -204,6 +204,42 @@ static void test_list_tall_rows(Test *test)
     fixture_end(&f);
 }
 
+// chat_line paints a styled message wrapped in its row, marking "pie".
+static void chat_line(Canvas *canvas, size_t row, bool selected, const void *state)
+{
+    const char *const *lines = state;
+    canvas_wrapped(canvas, (Rect){ 2, 0, canvas_size(canvas).width - 2, canvas_size(canvas).height }, 0, S(lines[row]),
+                   S("pie"));
+}
+
+static int chat_line_height(size_t row, int width, const void *state)
+{
+    const char *const *lines = state;
+    return wrapped_rows(S(lines[row]), width - 2);
+}
+
+static void test_list_from_bottom(Test *test)
+{
+    Fixture f = fixture_in(14, 7, COLOR_DEPTH_TRUE);
+    tui_set_theme(f.ui, &TEST_THEME);
+    static const char *const lines[] = { "\x1b[1mOla\x1b[0m Hi", "Kari Apple pie, please" };
+    Element list = tui_list_create(f.ui, (ElementSpec){ .border = BORDER_NORMAL },
+                                   (TuiListSpec){ .count = 2, .paint_row = chat_line, .height = chat_line_height,
+                                                  .state = (void *)lines, .from_bottom = true });
+    check(test, element_add(f.root, list, nullptr) == ERR_OK, "add the list");
+    frame(&f);
+    check_str(test, row_text(&f, 1), S("│            │"), "rows that do not fill the list leave its top blank");
+    check_str(test, row_text(&f, 2), S("│▎ Ola Hi    │"), "and sit at its bottom");
+    check_str(test, row_text(&f, 4), S("│   pie, plea│"), "a row's styled text wraps in it");
+    check(test, (screen_cell(f.screen, 3, 2)->attrs & ATTR_BOLD) != 0 &&
+                    rgb_equal(screen_cell(f.screen, 4, 4)->bg, TEST_THEME.highlight) &&
+                    !rgb_equal(screen_cell(f.screen, 7, 4)->bg, TEST_THEME.highlight),
+          "in its styles, the search marked");
+    tui_dispatch(f.ui, f.scratch, &(Event){ .key = KEY_MOUSE, .mouse = MOUSE_PRESS, .x = 4, .y = 4 });
+    check(test, tui_list_selected(list) == 1, "a click selects the row on its line");
+    fixture_end(&f);
+}
+
 static void test_list_of_none_and_one(Test *test)
 {
     Fixture f = fixture_start(12, 5);
