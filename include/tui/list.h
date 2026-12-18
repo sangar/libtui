@@ -18,23 +18,27 @@ typedef enum TuiListMove {
     TUI_LIST_ACTIVATE,
 } TuiListMove;
 
-// TuiListSpec describes a list's rows. paint_row paints row on a canvas one
-// row high whose first column holds the selection marker; the selected row
-// shows over the selection bar. With plain the list draws neither, and
-// paint_row shows the selection itself. paint_header, when set, paints a row
+// TuiListSpec describes a list's rows. paint_row paints row on a canvas as
+// many lines high as height says, or one without height, whose first column
+// holds the selection marker; the selected row shows over the selection bar.
+// With plain the list draws neither, and paint_row shows the selection
+// itself. height, when set, is how many lines row takes at width, the
+// rows' width, 0 until the list is laid out; a row taller than the list shows
+// its first lines, and the list's measured size counts a line a row. paint_header, when set, paints a row
 // that stays at the top. changed hears when the user moves the selection, and
 // activate when they press Enter or click the selected row. state is
 // borrowed and passed to each.
 //
 // margin is how many rows stay in view above and below the selection while
 // there are more; a list too short for it keeps fewer. With whole_pages, page
-// up and down move by every row that shows, not one fewer. With wrap, up from
+// up and down move by every row that shows whole, not one fewer. With wrap, up from
 // the first row goes to the last, and down from the last to the first. keys,
 // when set, says what each key does in place of the list's own keys, for keys
 // the user picks or a list whose letters go to a filter.
 typedef struct TuiListSpec {
     size_t count;
     void (*paint_row)(Canvas *canvas, size_t row, bool selected, const void *state);
+    int (*height)(size_t row, int width, const void *state);
     void (*paint_header)(Canvas *canvas, const void *state);
     void (*changed)(Element list, size_t row, void *state);
     void (*activate)(Element list, size_t row, void *state);

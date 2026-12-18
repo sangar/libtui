@@ -116,6 +116,46 @@ static void test_list_options(Test *test)
     fixture_end(&f);
 }
 
+// letter_height is 1, 2 or 3 lines, by row.
+static int letter_height(size_t row, int width, const void *state)
+{
+    return (int)(row % 3) + 1;
+}
+
+// tall_row paints row as a letter on each of its lines.
+static void tall_row(Canvas *canvas, size_t row, bool selected, const void *state)
+{
+    for (int y = 0; y < canvas_size(canvas).height; y++) {
+        canvas_glyph(canvas, 2, y, 'a' + (uint32_t)row, TUI_TEST_INK, 0);
+    }
+}
+
+static void test_list_heights(Test *test)
+{
+    Fixture f = fixture_start(12, 6);
+    Element list = tui_list_create(f.ui, (ElementSpec){ .border = BORDER_NORMAL },
+                                   (TuiListSpec){ .count = 26, .paint_row = tall_row, .height = letter_height });
+    check(test, element_add(f.root, list, nullptr) == ERR_OK, "add the list");
+    frame(&f);
+    check(test, glyph_at(&f, 3, 1) == 'a' && glyph_at(&f, 3, 2) == 'b' && glyph_at(&f, 3, 3) == 'b' &&
+                    glyph_at(&f, 3, 4) == 'c',
+          "each row takes its lines, and one cut at the bottom shows its first");
+    tui_dispatch(f.ui, f.scratch, &(Event){ .key = KEY_DOWN });
+    tui_dispatch(f.ui, f.scratch, &(Event){ .key = KEY_DOWN });
+    frame(&f);
+    check(test, glyph_at(&f, 3, 1) == 'c' && glyph_at(&f, 3, 3) == 'c' && glyph_at(&f, 3, 4) == 'd',
+          "the selected row shows whole");
+    check(test, glyph_at(&f, 1, 1) == U'▎' && glyph_at(&f, 1, 3) == U'▎' && glyph_at(&f, 1, 4) != U'▎',
+          "the marker runs down every line of the selection");
+    tui_dispatch(f.ui, f.scratch, &(Event){ .key = KEY_MOUSE, .mouse = MOUSE_PRESS, .x = 4, .y = 4 });
+    check(test, tui_list_selected(list) == 3, "a click selects the row on its line");
+    tui_list_select(list, 2);
+    screen_resize(f.screen, 12, 4);
+    frame(&f);
+    check(test, glyph_at(&f, 3, 1) == 'c' && glyph_at(&f, 3, 2) == 'c', "a row taller than the list shows its first lines");
+    fixture_end(&f);
+}
+
 static void test_list_of_none_and_one(Test *test)
 {
     Fixture f = fixture_start(12, 5);
