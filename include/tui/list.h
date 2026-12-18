@@ -39,6 +39,13 @@ typedef enum TuiListMove {
 // when set, says what each key does in place of the list's own keys, for keys
 // the user picks or a list whose letters go to a filter. With from_bottom,
 // rows that do not fill the list sit at its bottom, as in a chat.
+//
+// With scroll, the list scrolls as a log does instead of selecting: the keys
+// scroll its lines one at a time, a page for page up and down, and to the
+// first and last line for home and end, and the wheel three lines. No row is
+// marked, and Enter and clicks do nothing. The row its last line that shows
+// is in counts as the selected one, and selecting a row puts its last line at
+// the bottom. While the last row's last line shows, rows added follow it.
 typedef struct TuiListSpec {
     size_t count;
     void (*paint_row)(Canvas *canvas, size_t row, bool selected, const void *state);
@@ -53,6 +60,7 @@ typedef struct TuiListSpec {
     bool whole_pages;
     bool wrap;
     bool from_bottom;
+    bool scroll;
 } TuiListSpec;
 
 // tui_list_create makes a focusable list laid out and framed as spec says,

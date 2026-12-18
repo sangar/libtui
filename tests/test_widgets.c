@@ -204,6 +204,41 @@ static void test_list_tall_rows(Test *test)
     fixture_end(&f);
 }
 
+static void test_list_scrolls(Test *test)
+{
+    Fixture f = fixture_start(12, 6);
+    Element list = tui_list_create(f.ui, (ElementSpec){ .border = BORDER_NORMAL },
+                                   (TuiListSpec){ .count = 4, .paint_row = tall_row, .height = odd_rows_tall,
+                                                  .scroll = true });
+    check(test, element_add(f.root, list, nullptr) == ERR_OK, "add the list");
+    frame(&f);
+    check(test, shows_line(&f, 1, 'd', '3') && shows_line(&f, 4, 'd', '6') && tui_list_selected(list) == 3 &&
+                    glyph_at(&f, 1, 4) != U'▎',
+          "a scrolling list shows its last line, and the row it is in counts as selected, unmarked");
+    press_key(&f, KEY_UP);
+    check(test, shows_line(&f, 1, 'd', '2') && shows_line(&f, 4, 'd', '5'), "up scrolls a line");
+    tui_list_set_count(list, 5);
+    frame(&f);
+    check(test, shows_line(&f, 1, 'd', '2'), "a row added leaves a list scrolled up where it was");
+    press_key(&f, KEY_END);
+    tui_list_set_count(list, 6);
+    frame(&f);
+    check(test, shows_line(&f, 1, 'f', '3') && shows_line(&f, 4, 'f', '6'), "at its end, the list follows rows added");
+    press_key(&f, KEY_HOME);
+    check(test, shows_line(&f, 1, 'a', '1') && shows_line(&f, 4, 'b', '3') && tui_list_selected(list) == 1,
+          "home shows the first line");
+    tui_list_select(list, 2);
+    frame(&f);
+    check(test, shows_line(&f, 1, 'b', '4') && shows_line(&f, 4, 'c', '1') && tui_list_selected(list) == 2,
+          "selecting a row puts its last line at the bottom");
+    tui_dispatch(f.ui, f.scratch, &(Event){ .key = KEY_MOUSE, .mouse = MOUSE_WHEEL_DOWN, .x = 4, .y = 2 });
+    frame(&f);
+    check(test, shows_line(&f, 1, 'c', '1') && shows_line(&f, 4, 'd', '3'), "the wheel scrolls three lines");
+    press_key(&f, KEY_PAGE_DOWN);
+    check(test, shows_line(&f, 1, 'd', '3') && shows_line(&f, 4, 'd', '6'), "page down scrolls all but a line");
+    fixture_end(&f);
+}
+
 // chat_line paints a styled message wrapped in its row, marking "pie".
 static void chat_line(Canvas *canvas, size_t row, bool selected, const void *state)
 {

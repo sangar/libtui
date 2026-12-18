@@ -289,6 +289,7 @@ static const TestCase CASES[] = {
     { "a list shows rows of different heights", test_list_heights },
     { "a list scrolls through a row taller than itself", test_list_tall_rows },
     { "a list's rows can sit at its bottom, in wrapped styled text", test_list_from_bottom },
+    { "a list can scroll a line at a time instead of selecting", test_list_scrolls },
     { "a list of no rows or one stays put", test_list_of_none_and_one },
     { "a plain list draws only its rows and takes the keys it is given", test_list_plain },
     { "hints that do not fit are left out from the end", test_hints_drop_from_the_end },
