@@ -30,7 +30,9 @@ typedef enum TuiListMove {
 // its last when entered from below or by End. paint_header, when set, paints a row
 // that stays at the top. changed hears when the user moves the selection, and
 // activate when they press Enter or click the selected row. state is
-// borrowed and passed to each.
+// borrowed and passed to each. click, when set, hears each click on a row,
+// at x and y from the row's top-left, after the list has done what a click
+// does.
 //
 // margin is how many rows stay in view above and below the selection while
 // there are more; a list too short for it keeps fewer. With whole_pages, page
@@ -43,7 +45,7 @@ typedef enum TuiListMove {
 // With scroll, the list scrolls as a log does instead of selecting: the keys
 // scroll its lines one at a time, a page for page up and down, and to the
 // first and last line for home and end, and the wheel three lines. No row is
-// marked, and Enter and clicks do nothing. The row its last line that shows
+// marked, Enter does nothing, and a click only goes to click. The row its last line that shows
 // is in counts as the selected one, and selecting a row puts its last line at
 // the bottom. While the last row's last line shows, rows added follow it.
 typedef struct TuiListSpec {
@@ -53,6 +55,7 @@ typedef struct TuiListSpec {
     void (*paint_header)(Canvas *canvas, const void *state);
     void (*changed)(Element list, size_t row, void *state);
     void (*activate)(Element list, size_t row, void *state);
+    void (*click)(Element list, size_t row, int x, int y, void *state);
     TuiListMove (*keys)(const Event *event, const void *state);
     void *state;
     size_t margin;
