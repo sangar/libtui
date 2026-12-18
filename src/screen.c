@@ -369,6 +369,7 @@ typedef struct Ink {
     bool has_bg;
     bool reverse;
     uint8_t attrs;
+    String link; // the uri the characters link to, or none
 } Ink;
 
 static uint8_t sgr_value(unsigned value)
@@ -413,7 +414,10 @@ static void apply_sgr(Ink *ink, String text, Ink plain, const Rgb *ansi)
     for (size_t i = 0; i < count; i++) {
         unsigned p = params[i];
         if (p == 0) {
+            // A reset ends the style; only OSC 8 ends a link, as in a terminal.
+            String link = ink->link;
             *ink = plain;
+            ink->link = link;
         } else if (p >= 1 && p <= 4) {
             ink->attrs = (uint8_t)(ink->attrs | 1u << (p - 1));
         } else if (p == 22) {
@@ -451,14 +455,33 @@ static void apply_sgr(Ink *ink, String text, Ink plain, const Rgb *ansi)
     }
 }
 
-// next_styled is next_character after applying the SGR sequences before it to
-// ink and skipping other escape sequences. It is empty at the end of text.
+// apply_hyperlink links the characters after an OSC 8 escape, ESC ] 8 ;
+// params ; uri ended by BEL or ESC \, to its uri, and ends the link for an
+// empty one. An unterminated escape changes nothing.
+static void apply_hyperlink(Ink *ink, String escape)
+{
+    String body = str_ends_with(escape, S("\x07"))    ? str_slice(escape, 2, escape.len - 1)
+                : str_ends_with(escape, S("\x1b\\")) ? str_slice(escape, 2, escape.len - 2)
+                                                     : (String){ 0 };
+    String params;
+    String uri;
+    if (str_starts_with(body, S("8;")) && str_cut(str_slice(body, 2, body.len), ';', &params, &uri)) {
+        ink->link = uri;
+    }
+}
+
+// next_styled is next_character after applying the SGR and OSC 8 sequences
+// before it to ink and skipping other escape sequences. It is empty at the
+// end of text.
 static String next_styled(String text, size_t *position, Ink *ink, Ink plain, const Rgb *ansi)
 {
     while (*position < text.len && text.data[*position] == ESC) {
         size_t end = ansi_escape_end(text, *position);
-        if (end - *position >= 3 && text.data[*position + 1] == '[' && text.data[end - 1] == 'm') {
-            apply_sgr(ink, str_slice(text, *position + 2, end - 1), plain, ansi);
+        String escape = str_slice(text, *position, end);
+        if (escape.len >= 3 && escape.data[1] == '[' && escape.data[escape.len - 1] == 'm') {
+            apply_sgr(ink, str_slice(escape, 2, escape.len - 1), plain, ansi);
+        } else if (escape.len >= 3 && escape.data[1] == ']') {
+            apply_hyperlink(ink, escape);
         }
         *position = end;
     }
@@ -483,9 +506,11 @@ static int put_ink(Screen *screen, int x, int y, String character, int width, In
         default_bg = false;
         ink.attrs = (uint8_t)(ink.attrs & ~ATTR_DEFAULT_FG);
     }
+    uint16_t link = screen_link(screen, ink.link);
     int written = put(screen, x, y, character, width, ink.fg, ink.attrs);
     for (int i = 0; i < written; i++) {
         Cell *placed = screen_cell(screen, x + i, y);
+        placed->link = link;
         placed->bg = bg;
         placed->attrs = (uint8_t)(default_bg ? placed->attrs | ATTR_DEFAULT_BG : placed->attrs & ~ATTR_DEFAULT_BG);
     }
