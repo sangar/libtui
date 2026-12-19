@@ -121,7 +121,8 @@ static void show(ImageSlot *slot, Arena *scratch, StringBuilder *out)
         slot->version = image->version;
         return;
     }
-    ImagePlacement placement = { .id = image->id, .placement = 1, .columns = slot->rect.width, .rows = slot->rect.height };
+    ImagePlacement placement = { .id = image->id, .placement = 1, .columns = slot->rect.width, .rows = slot->rect.height,
+                                 .z = image->z < 0 ? IMAGE_UNDER_BACKGROUNDS : 0 };
     bool whole = part.height == slot->rect.height;
     if (!slot->sent || slot->version != image->version) {
         String sent = { 0 };
