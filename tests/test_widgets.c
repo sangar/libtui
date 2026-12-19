@@ -204,17 +204,32 @@ static void test_list_tall_rows(Test *test)
     fixture_end(&f);
 }
 
+// Click is where the last click on a row was.
+typedef struct Click {
+    size_t row;
+    int x;
+    int y;
+} Click;
+
+static void note_click(Element list, size_t row, int x, int y, void *state)
+{
+    *(Click *)state = (Click){ row, x, y };
+}
+
 static void test_list_scrolls(Test *test)
 {
     Fixture f = fixture_start(12, 6);
+    Click click = { SIZE_MAX, -1, -1 };
     Element list = tui_list_create(f.ui, (ElementSpec){ .border = BORDER_NORMAL },
                                    (TuiListSpec){ .count = 4, .paint_row = tall_row, .height = odd_rows_tall,
-                                                  .scroll = true });
+                                                  .click = note_click, .state = &click, .scroll = true });
     check(test, element_add(f.root, list, nullptr) == ERR_OK, "add the list");
     frame(&f);
     check(test, shows_line(&f, 1, 'd', '3') && shows_line(&f, 4, 'd', '6') && tui_list_selected(list) == 3 &&
                     glyph_at(&f, 1, 4) != U'▎',
           "a scrolling list shows its last line, and the row it is in counts as selected, unmarked");
+    tui_dispatch(f.ui, f.scratch, &(Event){ .key = KEY_MOUSE, .mouse = MOUSE_PRESS, .x = 4, .y = 2 });
+    check(test, click.row == 3 && click.x == 3 && click.y == 3, "a click on a row says where in the row it was");
     press_key(&f, KEY_UP);
     check(test, shows_line(&f, 1, 'd', '2') && shows_line(&f, 4, 'd', '5'), "up scrolls a line");
     tui_list_set_count(list, 5);
