@@ -33,3 +33,9 @@ void canvas_glyph(Canvas *canvas, int x, int y, uint32_t glyph, Rgb fg, uint8_t 
 // canvas_text puts text, normalised to NFC, on one row from (x, y) as
 // canvas_glyph does, and returns the columns it spans, shown or not.
 int canvas_text(Canvas *canvas, int x, int y, String text, Rgb fg, uint8_t attrs);
+// canvas_wrapped draws styled text as screen_wrapped does, skipping its first
+// skip_rows rows, over the theme's text colour with its 16 basic colours, as
+// a log view's lines are. It marks where search shows, ignoring case: in the
+// highlight colour, or underlined where no colour shows. It returns the rows
+// it drew.
+int canvas_wrapped(Canvas *canvas, Rect rect, int skip_rows, String text, String search);

@@ -117,79 +117,13 @@ static bool log_event(Element self, const Event *event, void *state)
 
 // ---- painting ----
 
-// Search is the search's characters and the columns they take.
-typedef struct Search {
-    StringList characters;
-    int columns;
-} Search;
-
-static Search search_for(Arena *scratch, String text)
-{
-    Search search = { .columns = (int)unicode_width(text) };
-    for (size_t at = 0; at < text.len;) {
-        size_t next = unicode_grapheme_next(text, at);
-        strlist_push(scratch, &search.characters, str_slice(text, at, next));
-        at = next;
-    }
-    return search;
-}
-
 // LogPaint is a view painting itself, from the bottom of area up.
 typedef struct LogPaint {
-    const Canvas *canvas;
+    Canvas *canvas;
     const LogState *view;
     Rect area;     // where the lines go
     int remaining; // rows still free above what is drawn
-    TextStyle style;
-    Search search;
 } LogPaint;
-
-// matches_at reports whether the search shows from (x, y), stepping over the
-// second cell of each wide glyph.
-static bool matches_at(Screen *screen, int x, int y, const Search *search)
-{
-    for (size_t i = 0; i < search->characters.count; i++) {
-        String character = search->characters.items[i];
-        const Cell *cell = screen_cell(screen, x, y);
-        char bytes[UTF8_MAX_BYTES];
-        if (cell == nullptr || !unicode_equal_ignore_case(screen_cell_text(screen, cell, bytes), character)) {
-            return false;
-        }
-        x += (int)unicode_width(character);
-    }
-    return true;
-}
-
-// mark_matches marks where the search shows in rows y to y + rows: in the
-// highlight colour, or underlined where no colour shows.
-static void mark_matches(const LogPaint *paint, int y, int rows)
-{
-    const Search *search = &paint->search;
-    Rect area = paint->area;
-    if (search->characters.count == 0 || search->columns > area.width) {
-        return;
-    }
-    const Tui *ui = paint->canvas->element.owner;
-    bool colours = ui->themed && ui->depth != COLOR_DEPTH_NONE;
-    Screen *screen = paint->canvas->screen;
-    for (int row = y; row < y + rows; row++) {
-        for (int x = area.x; x + search->columns <= area.x + area.width; x++) {
-            if (!matches_at(screen, x, row, search)) {
-                continue;
-            }
-            for (int i = 0; i < search->columns; i++) {
-                Cell *cell = screen_cell(screen, x + i, row);
-                if (colours) {
-                    cell->bg = ui->theme.highlight;
-                    cell->fg = ui->theme.background;
-                    cell->attrs = (uint8_t)(cell->attrs & ~(ATTR_DEFAULT_FG | ATTR_DEFAULT_BG));
-                } else {
-                    cell->attrs = (uint8_t)(cell->attrs | ATTR_UNDERLINE);
-                }
-            }
-        }
-    }
-}
 
 // draw_line_up puts line just above what is drawn so far, or as much of its
 // bottom as fits, and returns the row it starts on.
@@ -200,8 +134,7 @@ static int draw_line_up(LogPaint *paint, String line)
     int skip = rows > paint->remaining ? rows - paint->remaining : 0;
     int shown_rows = rows - skip;
     int y = area.y + paint->remaining - shown_rows;
-    screen_wrapped(paint->canvas->screen, (Rect){ area.x, y, area.width, shown_rows }, skip, line, paint->style);
-    mark_matches(paint, y, shown_rows);
+    canvas_wrapped(paint->canvas, (Rect){ area.x, y, area.width, shown_rows }, skip, line, paint->view->search);
     paint->remaining -= shown_rows;
     return y - skip;
 }
@@ -220,10 +153,8 @@ static uint64_t draw_from_top(LogPaint *paint, uint64_t first, uint64_t end)
         if (!shown(paint->view, paint->canvas->scratch, line)) {
             continue;
         }
-        screen_wrapped(paint->canvas->screen, (Rect){ area.x, y, area.width, bottom - y }, 0, line, paint->style);
-        int rows = wrapped_rows(line, area.width);
-        mark_matches(paint, y, rows);
-        y += rows;
+        canvas_wrapped(paint->canvas, (Rect){ area.x, y, area.width, bottom - y }, 0, line, paint->view->search);
+        y += wrapped_rows(line, area.width);
         last = n;
     }
     return last;
@@ -274,7 +205,6 @@ static void log_paint(Canvas *canvas, const void *state)
     if (view->log == nullptr || area.width < 2 || area.height < 1) {
         return;
     }
-    const Tui *ui = canvas->element.owner;
     const LogBuffer *log = view->log;
     TuiLogPosition *position = view->position;
     uint64_t first = logbuf_first(log);
@@ -284,9 +214,7 @@ static void log_paint(Canvas *canvas, const void *state)
         position->held = false;
     }
     ArenaMark mark = arena_mark(canvas->scratch);
-    Brush text = tui_brush(ui, ui->theme.text);
-    LogPaint paint = { .canvas = canvas, .view = view, .area = area, .remaining = area.height,
-                       .style = { text.fg, text.attrs, ui->themed ? ui->theme.ansi : nullptr }, .search = search_for(canvas->scratch, view->search) };
+    LogPaint paint = { .canvas = canvas, .view = view, .area = area, .remaining = area.height };
     if (!position->held && partial.len > 0 && shown(view, canvas->scratch, partial)) {
         int y = draw_line_up(&paint, partial);
         if (view->cursor) {

@@ -6,7 +6,10 @@
 #include "internal.h"
 #include "tui/input.h"
 
-enum { GLYPH_SELECTED = 0x258E }; // ▎
+enum {
+    GLYPH_SELECTED = 0x258E, // ▎
+    WHEEL_LINES = 3,
+};
 
 // ListView is where the rows show from: the first row, and how many of its
 // lines are above the list.
@@ -19,6 +22,8 @@ typedef struct ListState {
     TuiListSpec spec;
     size_t selected;
     ListView view; // as of the last move
+    size_t bottom; // with scroll, the row the last line that shows is in,
+    int below;     // and how many of its lines are under the list
 } ListState;
 
 static void list_paint(Canvas *canvas, const void *state);
@@ -72,12 +77,12 @@ static size_t margin_for(const ListState *list, int lines, int width)
     return 0;
 }
 
-// ending_at is the view whose last line is row last's, or that shows every
-// row from the first when they take fewer lines.
-static ListView ending_at(const ListState *list, size_t last, int lines, int width)
+// ending_at is the view whose last line is below lines above row last's own
+// last, or that shows every row from the first when they take fewer lines.
+static ListView ending_at(const ListState *list, size_t last, int below, int lines, int width)
 {
     size_t first = last + 1;
-    int room = lines;
+    int room = lines + below;
     while (first > 0 && room > 0) {
         first--;
         int height = row_lines(list, first, width);
@@ -94,6 +99,14 @@ static bool view_before(ListView a, ListView b)
     return a.first < b.first || (a.first == b.first && a.skip < b.skip);
 }
 
+// scrolled_view is where a scrolling list's rows show from in lines at width:
+// as far up as puts its last line at the bottom.
+static ListView scrolled_view(const ListState *list, int lines, int width)
+{
+    int height = row_lines(list, list->bottom, width);
+    return ending_at(list, list->bottom, list->below < height ? list->below : height - 1, lines, width);
+}
+
 // view_in is where the rows show from in lines at width. A selected row
 // taller than the list fills it, from where it was scrolled to. Otherwise the
 // last view moves only as far as the selection and its margin need to show
@@ -102,6 +115,9 @@ static ListView view_in(const ListState *list, int lines, int width)
 {
     if (list->spec.count == 0) {
         return (ListView){ 0 };
+    }
+    if (list->spec.scroll) {
+        return scrolled_view(list, lines, width);
     }
     int beyond = row_lines(list, list->selected, width) - lines;
     if (beyond > 0) {
@@ -115,12 +131,38 @@ static ListView view_in(const ListState *list, int lines, int width)
     if (view.first >= list->spec.count || view.first > above || (view.first == above && view.skip > 0)) {
         view = (ListView){ min_size(view.first, above), 0 };
     }
-    ListView needed = ending_at(list, below, lines, width);
+    ListView needed = ending_at(list, below, 0, lines, width);
     if (view_before(view, needed)) {
         view = needed;
     }
-    ListView end = ending_at(list, list->spec.count - 1, lines, width);
+    ListView end = ending_at(list, list->spec.count - 1, 0, lines, width);
     return view_before(end, view) ? end : view;
+}
+
+// top_of is the line view's first row starts on: above the list by the lines
+// it skips, or with from_bottom as far down as rows that all fit leave room.
+static int top_of(const ListState *list, ListView view, int lines, int width)
+{
+    if (!list->spec.from_bottom || view.first > 0 || view.skip > 0) {
+        return -view.skip;
+    }
+    int used = 0;
+    for (size_t row = 0; row < list->spec.count && used < lines; row++) {
+        used += row_lines(list, row, width);
+    }
+    return used < lines ? lines - used : 0;
+}
+
+// bottom_row is the row the last line that shows from view in lines is in.
+static size_t bottom_row(const ListState *list, ListView view, int lines, int width)
+{
+    size_t row = view.first;
+    int used = row_lines(list, row, width) - view.skip;
+    while (used < lines && row + 1 < list->spec.count) {
+        row++;
+        used += row_lines(list, row, width);
+    }
+    return row;
 }
 
 // rows_shown is how many rows of view show whole in lines, at least one.
@@ -240,6 +282,95 @@ static size_t target(const ListState *list, TuiListMove move, size_t shown)
     return selected;
 }
 
+static int page_lines(const ListState *list, int lines)
+{
+    return list->spec.whole_pages ? lines : lines > 1 ? lines - 1 : 1;
+}
+
+// ---- scrolling ----
+
+static bool at_end(const ListState *list)
+{
+    return list->below == 0 && list->bottom + 1 >= list->spec.count;
+}
+
+static void line_down(ListState *list, int width)
+{
+    if (list->below > 0) {
+        list->below--;
+    } else if (list->bottom + 1 < list->spec.count) {
+        list->bottom++;
+        list->below = row_lines(list, list->bottom, width) - 1;
+    }
+}
+
+static void line_up(ListState *list, int width)
+{
+    if (list->below + 1 < row_lines(list, list->bottom, width)) {
+        list->below++;
+    } else if (list->bottom > 0) {
+        list->bottom--;
+        list->below = 0;
+    }
+}
+
+// lines_to_bottom is how many lines there are from the first row's first line
+// to a scrolling list's last that shows, counted only to more than lines.
+static int lines_to_bottom(const ListState *list, int lines, int width)
+{
+    int count = row_lines(list, list->bottom, width) - list->below;
+    for (size_t row = list->bottom; row > 0 && count <= lines; row--) {
+        count += row_lines(list, row - 1, width);
+    }
+    return count;
+}
+
+// scroll_lines moves a scrolling list's last line that shows by delta lines,
+// negative up, no further than its first line at the top or its last at the
+// bottom.
+static void scroll_lines(ListState *list, int delta, int lines, int width)
+{
+    int above = lines_to_bottom(list, lines, width) - lines;
+    for (; above < 0 && !at_end(list); above++) {
+        line_down(list, width);
+    }
+    for (; delta > 0 && !at_end(list); delta--) {
+        line_down(list, width);
+    }
+    for (; delta < 0 && above > 0; delta++, above--) {
+        line_up(list, width);
+    }
+}
+
+// scroll_by does move to a scrolling list.
+static bool scroll_by(Element self, ListState *list, TuiListMove move)
+{
+    if (move == TUI_LIST_NOTHING || move == TUI_LIST_ACTIVATE) {
+        return false;
+    }
+    if (list->spec.count == 0) {
+        return true;
+    }
+    int lines = lines_in(self, list);
+    int width = width_in(self);
+    if (move == TUI_LIST_FIRST) {
+        list->bottom = 0;
+        list->below = row_lines(list, 0, width) - 1;
+    } else if (move == TUI_LIST_LAST) {
+        list->bottom = list->spec.count - 1;
+        list->below = 0;
+    }
+    int page = page_lines(list, lines);
+    int delta = move == TUI_LIST_UP          ? -1
+                : move == TUI_LIST_DOWN      ? 1
+                : move == TUI_LIST_PAGE_UP   ? -page
+                : move == TUI_LIST_PAGE_DOWN ? page
+                                             : 0;
+    scroll_lines(list, delta, lines, width);
+    element_invalidate(self, WORK_PAINT);
+    return true;
+}
+
 static bool activate(Element list, ListState *state)
 {
     if (state->spec.count == 0 || state->spec.activate == nullptr) {
@@ -261,7 +392,7 @@ static bool scroll_within(ListState *list, TuiListMove move, int lines, int widt
     if (beyond <= 0) {
         return false;
     }
-    int page = list->spec.whole_pages ? lines : lines > 1 ? lines - 1 : 1;
+    int page = page_lines(list, lines);
     int by = move == TUI_LIST_UP          ? -1
              : move == TUI_LIST_DOWN      ? 1
              : move == TUI_LIST_PAGE_UP   ? -page
@@ -279,6 +410,9 @@ static bool scroll_within(ListState *list, TuiListMove move, int lines, int widt
 
 static bool apply(Element self, ListState *list, TuiListMove move)
 {
+    if (list->spec.scroll) {
+        return scroll_by(self, list, move);
+    }
     if (move == TUI_LIST_NOTHING || move == TUI_LIST_ACTIVATE) {
         return move == TUI_LIST_ACTIVATE && activate(self, list);
     }
@@ -302,7 +436,15 @@ static bool pointer_event(Element self, ListState *list, const Event *event)
 {
     int lines = lines_in(self, list);
     int width = width_in(self);
-    if (event->mouse == MOUSE_WHEEL_UP || event->mouse == MOUSE_WHEEL_DOWN) {
+    bool wheel = event->mouse == MOUSE_WHEEL_UP || event->mouse == MOUSE_WHEEL_DOWN;
+    if (list->spec.scroll) {
+        if (wheel && list->spec.count > 0) {
+            scroll_lines(list, event->mouse == MOUSE_WHEEL_UP ? -WHEEL_LINES : WHEEL_LINES, lines, width);
+            element_invalidate(self, WORK_PAINT);
+        }
+        return wheel || event->mouse == MOUSE_PRESS;
+    }
+    if (wheel) {
         bool up = event->mouse == MOUSE_WHEEL_UP;
         if (scroll_within(list, up ? TUI_LIST_UP : TUI_LIST_DOWN, lines, width)) {
             element_invalidate(self, WORK_PAINT);
@@ -320,7 +462,11 @@ static bool pointer_event(Element self, ListState *list, const Event *event)
     }
     ListView view = view_in(list, lines, width);
     size_t row = view.first;
-    for (int top = -view.skip; row < list->spec.count; row++) {
+    int top = top_of(list, view, lines, width);
+    if (y < top) {
+        return true;
+    }
+    for (; row < list->spec.count; row++) {
         int height = row_lines(list, row, width);
         if (y - top < height) {
             break;
@@ -389,14 +535,15 @@ static void list_paint(Canvas *canvas, const void *state)
     bool focused = element_equal(canvas->element, canvas->element.owner->focus);
     Canvas rows = canvas_part(canvas, (Rect){ 0, header, size.width, lines });
     size_t row = view.first;
-    for (int y = -view.skip; y < lines && row < list->spec.count; row++) {
+    for (int y = top_of(list, view, lines, size.width); y < lines && row < list->spec.count; row++) {
         int height = row_lines(list, row, size.width);
         Canvas part = canvas_part(&rows, (Rect){ 0, y, size.width, height });
         canvas_enter(&part);
-        if (row == list->selected && !list->spec.plain) {
+        bool selected = row == list->selected && !list->spec.scroll;
+        if (selected && !list->spec.plain) {
             paint_selection(&part, focused);
         }
-        list->spec.paint_row(&part, row, row == list->selected, list->spec.state);
+        list->spec.paint_row(&part, row, selected, list->spec.state);
         y = height < lines - y ? y + height : lines;
     }
     draw_thumb(canvas->screen, canvas->element, view.first, row - view.first, list->spec.count);
@@ -406,7 +553,7 @@ static void list_paint(Canvas *canvas, const void *state)
 Element tui_list_create(Tui *ui, ElementSpec spec, TuiListSpec list)
 {
     ListState *state = arena_push(ui->arena, sizeof *state);
-    *state = (ListState){ .spec = list };
+    *state = (ListState){ .spec = list, .bottom = list.count > 0 ? list.count - 1 : 0 };
     spec.focusable = true;
     spec.ops = (ElementOps){ .measure = list_measure, .paint = list_paint, .event = list_event };
     spec.state = state;
@@ -425,7 +572,10 @@ void tui_list_set_count(Element list, size_t count)
     if (state == nullptr || state->spec.count == count) {
         return;
     }
+    bool followed = at_end(state);
     state->spec.count = count;
+    state->bottom = count == 0 ? 0 : followed ? count - 1 : min_size(state->bottom, count - 1);
+    state->below = followed ? 0 : state->below;
     state->selected = count > 0 ? min_size(state->selected, count - 1) : 0;
     store_view(list, state);
     element_invalidate(list, WORK_LAYOUT);
@@ -434,6 +584,11 @@ void tui_list_set_count(Element list, size_t count)
 size_t tui_list_selected(Element list)
 {
     const ListState *state = list_of(list);
+    if (state != nullptr && state->spec.scroll && state->spec.count > 0) {
+        int lines = lines_in(list, state);
+        int width = width_in(list);
+        return bottom_row(state, scrolled_view(state, lines, width), lines, width);
+    }
     return state != nullptr ? state->selected : 0;
 }
 
@@ -446,7 +601,11 @@ size_t tui_list_first(Element list)
 void tui_list_select(Element list, size_t row)
 {
     ListState *state = list_of(list);
-    if (state != nullptr) {
+    if (state != nullptr && state->spec.scroll) {
+        state->bottom = state->spec.count > 0 ? min_size(row, state->spec.count - 1) : 0;
+        state->below = 0;
+        element_invalidate(list, WORK_PAINT);
+    } else if (state != nullptr) {
         move_to(list, state, row, row < state->selected);
     }
 }
