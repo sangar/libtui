@@ -1,6 +1,8 @@
 // libtui's tests, one translation unit: the harness and helpers are here and
 // each test_*.c holds one step's cases. Every case builds its own UI.
 
+#define _GNU_SOURCE
+
 #include <signal.h>
 #include <stdatomic.h>
 #include <stdio.h>

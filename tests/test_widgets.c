@@ -454,7 +454,7 @@ static LogBuffer *numbered_log(int count)
 {
     LogBuffer *log = logbuf_create(100, 1 << 16);
     for (int i = 0; i < count; i++) {
-        char line[16];
+        char line[32];
         snprintf(line, sizeof line, "line %d\n", i);
         logbuf_write(log, S(line));
     }
