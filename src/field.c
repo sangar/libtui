@@ -2,9 +2,11 @@
 
 #include <string.h>
 
-#include "internal.h"
+#include "canvas.h"
+#include "tui.h"
 #include "mc/text/unicode.h"
 #include "mc/text/utf8.h"
+#include "tui/element.h"
 #include "tui/input.h"
 
 enum { GLYPH_CURSOR = 0x2588 }; // █
@@ -19,7 +21,7 @@ static void field_paint(Canvas *canvas, const void *state);
 
 static FieldState *field_of(Element field)
 {
-    const Node *node = node_of(field);
+    const TuiNode *node = node_of(field);
     return node != nullptr && node->spec.ops.paint == field_paint ? node->spec.state : nullptr;
 }
 

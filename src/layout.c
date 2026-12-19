@@ -1,6 +1,9 @@
 #include "tui/layout.h"
 
-#include "internal.h"
+#include "canvas.h"
+#include "layout.h"
+#include "tui.h"
+#include "tui/element.h"
 
 static const Rect NO_RECT = { 0 };
 
@@ -14,40 +17,20 @@ static int min_int(int a, int b)
     return a < b ? a : b;
 }
 
-Length tui_cells(int cells)
-{
-    return (Length){ .kind = LENGTH_CELLS, .cells = max_int(cells, 0) };
-}
-
-Length tui_fit(void)
-{
-    return (Length){ .kind = LENGTH_FIT };
-}
-
-Length tui_fill(void)
-{
-    return (Length){ .kind = LENGTH_FILL };
-}
-
-TuiColor tui_rgb(Rgb rgb)
-{
-    return (TuiColor){ true, rgb };
-}
-
-int node_inset(const Node *node)
+int node_inset(const TuiNode *node)
 {
     return (node->spec.border != BORDER_NONE ? 1 : 0) + max_int(node->spec.padding, 0);
 }
 
 Rect element_frame(Element element)
 {
-    const Node *node = node_of(element);
+    const TuiNode *node = node_of(element);
     return node != nullptr ? node->frame : NO_RECT;
 }
 
 Rect element_bounds(Element element)
 {
-    const Node *node = node_of(element);
+    const TuiNode *node = node_of(element);
     return node != nullptr ? node->bounds : NO_RECT;
 }
 
@@ -71,7 +54,7 @@ static int resolve(Length length, int intrinsic, int fill)
 // depends on the space the parent gets.
 static TuiSize measure(Arena *scratch, Element element)
 {
-    Node *node = node_of(element);
+    TuiNode *node = node_of(element);
     const ElementSpec *spec = &node->spec;
     TuiSize content = { 0 };
     if (spec->ops.measure != nullptr) {
@@ -81,7 +64,7 @@ static TuiSize measure(Arena *scratch, Element element)
     }
     TuiSize flow = { 0 };
     for (Element child = node->first_child; element_is_live(child); child = node_of(child)->next_sibling) {
-        const Node *child_node = node_of(child);
+        const TuiNode *child_node = node_of(child);
         if (child_node->spec.hidden) {
             continue;
         }
@@ -115,7 +98,7 @@ static int anchor(Align align, int available, int size)
     return 0;
 }
 
-static Rect place_absolute(const Node *node, TuiSize area)
+static Rect place_absolute(const TuiNode *node, TuiSize area)
 {
     int width = resolve(node->spec.width, node->measured.width, area.width);
     int height = resolve(node->spec.height, node->measured.height, area.height);
@@ -128,7 +111,7 @@ static Rect place_absolute(const Node *node, TuiSize area)
 // fill children share what is left, the spare cells going to the earlier ones.
 static void arrange(Element element, Rect frame)
 {
-    Node *node = node_of(element);
+    TuiNode *node = node_of(element);
     node->frame = frame;
     int inset = node_inset(node);
     TuiSize area = { max_int(frame.width - 2 * inset, 0), max_int(frame.height - 2 * inset, 0) };
@@ -137,7 +120,7 @@ static void arrange(Element element, Rect frame)
     int reserved = 0;
     int fills = 0;
     for (Element child = node->first_child; element_is_live(child); child = node_of(child)->next_sibling) {
-        const Node *c = node_of(child);
+        const TuiNode *c = node_of(child);
         if (c->spec.hidden || c->spec.position == TUI_ABSOLUTE) {
             continue;
         }
@@ -153,7 +136,7 @@ static void arrange(Element element, Rect frame)
     int fill_index = 0;
     node->content_height = 0;
     for (Element child = node->first_child; element_is_live(child); child = node_of(child)->next_sibling) {
-        const Node *c = node_of(child);
+        const TuiNode *c = node_of(child);
         if (c->spec.hidden) {
             continue;
         }
@@ -186,9 +169,9 @@ void layout_update(Tui *ui, Arena *scratch, TuiSize size)
 
 // project places element on the screen inside parent, which is nullptr for
 // the root. The frame stays as laid out; a scrolled parent moves it.
-static void project(Element element, const Node *parent)
+static void project(Element element, const TuiNode *parent)
 {
-    Node *node = node_of(element);
+    TuiNode *node = node_of(element);
     if (node->spec.hidden) {
         return;
     }

@@ -1,6 +1,9 @@
 #pragma once
 
+#include <stdint.h>
+
 #include "mc/term/style.h"
+#include "mc/text/str.h"
 #include "mc/text/utf8.h"
 
 // Screen is the picture to show, a grid of cells drawn from scratch every
@@ -34,6 +37,33 @@ typedef struct Cell {
     uint16_t link;
     uint16_t cluster;
 } Cell;
+
+typedef struct TuiSize {
+    int width;
+    int height;
+} TuiSize;
+
+// TuiImageKind is what a picture's data is and how the terminal gets it: a
+// PNG file or RGB pixels, three bytes each in rows from the top, in kitty's
+// graphics protocol; or a file of any format iTerm2 reads, in iTerm2's.
+typedef enum TuiImageKind { TUI_IMAGE_PNG, TUI_IMAGE_RGB, TUI_IMAGE_ITERM2 } TuiImageKind;
+
+// TuiImage is a picture. id, 1 or more, names it to the terminal, which other
+// programs' pictures share, so pick it at random. size is in pixels. data is
+// borrowed: it must be there at every screen_render until tui_image_forget.
+// Kitty gets it once, and again when version changes, as for the next frame
+// of an animation. z below 0 puts it under the text and the cells'
+// backgrounds, in kitty's protocol: what is drawn on its cells after it shows
+// over it, but blanks on the terminal's own background, which it would show
+// through, still cut it. At 0, and always in iTerm2's, it is over the text.
+typedef struct TuiImage {
+    uint32_t id;
+    TuiImageKind kind;
+    TuiSize size;
+    String data;
+    uint64_t version;
+    int z;
+} TuiImage;
 
 typedef struct Rect {
     int x;

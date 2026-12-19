@@ -1,12 +1,7 @@
 #pragma once
 
 #include "mc/core/error.h"
-#include "tui/layout.h"
 #include "tui/tui.h"
-
-// Work is what a change leaves to do before the next frame; each level
-// includes the ones below it.
-typedef enum Work { WORK_NONE, WORK_PAINT, WORK_ORDER, WORK_LAYOUT } Work;
 
 // element_create makes a detached element from a copy of spec. Its text
 // must be valid UTF-8 without terminal controls.

@@ -1,6 +1,12 @@
-#include "tui/tui.h"
+#include "tui/paint.h"
 
-#include "internal.h"
+#include "canvas.h"
+#include "element.h"
+#include "focus.h"
+#include "layout.h"
+#include "paint.h"
+#include "screen.h"
+#include "tui.h"
 #include "tui/draw.h"
 #include "mc/container/sort.h"
 
@@ -25,7 +31,7 @@ static int compare_z(const void *context, const void *a, const void *b)
 // the next sibling's. Equal z keeps insertion order, so the later is on top.
 static void collect(Tui *ui, Arena *scratch, Element element)
 {
-    const Node *node = node_of(element);
+    const TuiNode *node = node_of(element);
     if (node->spec.hidden || rect_is_empty(node->clip)) {
         return;
     }
@@ -81,7 +87,7 @@ static bool border_is_heavy(const Tui *ui, Element element)
 void draw_thumb(Screen *screen, Element element, size_t first, size_t visible, size_t total)
 {
     const Tui *ui = element.owner;
-    const Node *node = node_of(element);
+    const TuiNode *node = node_of(element);
     Rect bounds = node->bounds;
     int track = bounds.height - 2;
     if (node->spec.border == BORDER_NONE || total <= visible || track < 2) {
@@ -127,7 +133,7 @@ static Panel border_panel(const Tui *ui, Element element)
 static void draw_border(Screen *screen, Element element)
 {
     const Tui *ui = element.owner;
-    const Node *node = node_of(element);
+    const TuiNode *node = node_of(element);
     screen_view(screen, 0, 0, ui->size.width, ui->size.height, node->clip);
     draw_panel(screen, node->bounds, border_panel(ui, element));
     screen_view_reset(screen);
@@ -178,7 +184,7 @@ static void backdrop(const Tui *ui, Screen *screen, Rect rect, const ElementSpec
 
 static void paint_element(const Tui *ui, Arena *scratch, Screen *screen, Element element)
 {
-    const Node *node = node_of(element);
+    const TuiNode *node = node_of(element);
     const ElementSpec *spec = &node->spec;
     if (spec->shade > 0 || spec->fade > 0) {
         backdrop(ui, screen, node->clip, spec);

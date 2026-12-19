@@ -2,10 +2,15 @@
 
 #include <stdint.h>
 
-#include "internal.h"
+#include "canvas.h"
+#include "input.h"
+#include "layout.h"
+#include "paint.h"
+#include "tui.h"
 #include "mc/term/ansi.h"
 #include "mc/text/unicode.h"
 #include "mc/text/utf8.h"
+#include "tui/element.h"
 
 enum {
     MARGIN = 1, // columns left free on each side of the lines
@@ -27,7 +32,7 @@ static void log_paint(Canvas *canvas, const void *state);
 
 static LogState *log_of(Element view)
 {
-    const Node *node = node_of(view);
+    const TuiNode *node = node_of(view);
     return node != nullptr && node->spec.ops.paint == log_paint ? node->spec.state : nullptr;
 }
 
@@ -72,7 +77,7 @@ static void scroll_by(LogState *view, int64_t delta)
 // page is the lines a page scrolls: what shows, less one to keep in view.
 static int64_t page(Element view)
 {
-    const Node *node = node_of(view);
+    const TuiNode *node = node_of(view);
     int rows = node->frame.height - 2 * node_inset(node) - 1;
     return rows > 1 ? rows : 1;
 }

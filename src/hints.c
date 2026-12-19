@@ -1,7 +1,9 @@
 #include "tui/hints.h"
 
-#include "internal.h"
+#include "canvas.h"
+#include "tui.h"
 #include "mc/text/unicode.h"
+#include "tui/element.h"
 
 enum { HINT_GAP = 2 };
 
@@ -14,7 +16,7 @@ static void hints_paint(Canvas *canvas, const void *state);
 
 static HintsState *hints_of(Element element)
 {
-    const Node *node = node_of(element);
+    const TuiNode *node = node_of(element);
     return node != nullptr && node->spec.ops.paint == hints_paint ? node->spec.state : nullptr;
 }
 

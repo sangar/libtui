@@ -3,9 +3,11 @@
 #include <math.h>
 #include <string.h>
 
-#include "internal.h"
+#include "canvas.h"
+#include "tui.h"
 #include "mc/term/ease.h"
 #include "tui/draw.h"
+#include "tui/element.h"
 #include "mc/text/unicode.h"
 
 static const float FADE_IN_MS = 150.0f;
@@ -21,7 +23,7 @@ static void toast_paint(Canvas *canvas, const void *state);
 
 static ToastState *toast_of(Element toast)
 {
-    const Node *node = node_of(toast);
+    const TuiNode *node = node_of(toast);
     return node != nullptr && node->spec.ops.paint == toast_paint ? node->spec.state : nullptr;
 }
 
