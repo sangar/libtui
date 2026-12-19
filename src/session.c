@@ -240,8 +240,10 @@ static bool take_reply(TuiSession *session, TuiSessionLoop loop, Event event)
     }
     if (reply.kind == REPLY_SYNC) {
         session->syncs = reply.sync;
-    } else if (loop.background != nullptr) {
+    } else if (reply.kind == REPLY_BACKGROUND && loop.background != nullptr) {
         loop.background(session, reply.background, loop.context);
+    } else if (reply.kind == REPLY_GRAPHICS && loop.images != nullptr) {
+        loop.images(session, reply.graphics, loop.context);
     }
     return true;
 }
@@ -374,6 +376,9 @@ Error tui_session_run(TuiSession *session, Tui *ui, TuiSessionLoop loop, Err *er
     int64_t next_tick_ms = last_frame_ms + loop.tick_ms;
     tui_set_time(ui, last_frame_ms);
     Error result = loop.background != nullptr ? terminal_write(session->terminal, S(REPLY_ASK_BACKGROUND), err) : ERR_OK;
+    if (result == ERR_OK && loop.images != nullptr) {
+        result = terminal_write(session->terminal, S(REPLY_ASK_GRAPHICS), err);
+    }
     if (result == ERR_OK) {
         result = present(session, ui, loop, err);
     }

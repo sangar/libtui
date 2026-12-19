@@ -98,6 +98,11 @@ static void host_background(TuiSession *session, Rgb background, void *context)
     host_write(child, str_format(child->arena, "[background %d]", background.g));
 }
 
+static void host_images(TuiSession *session, bool shown, void *context)
+{
+    host_write(context, shown ? S("[images shown]") : S("[images not shown]"));
+}
+
 // host_program says whether the terminal is as a program expects it.
 static void host_program(void *context)
 {
@@ -234,7 +239,7 @@ static TuiSessionLoop child_loop(Child *child)
     TuiSessionLoop loop = { .draw = child_draw, .context = child };
     if (child_is(child, "host")) {
         loop = (TuiSessionLoop){ .event = host_event, .tick = host_tick, .draw = host_draw, .background = host_background,
-                                 .context = child, .max_size = { HOST_WIDTH, HOST_HEIGHT } };
+                                 .images = host_images, .context = child, .max_size = { HOST_WIDTH, HOST_HEIGHT } };
     } else if (child_is(child, "keep")) {
         loop.event = child_event;
     } else if (child_is(child, "fail")) {
@@ -521,9 +526,12 @@ static void test_session_repaints_after_a_resize_and_back(Test *test)
 
 static void test_session_asks_the_terminal(Test *test)
 {
-    SessionEnd end = end_session(test, "host", END_TYPING, S("\x1b[?2026;2$y\x1b]11;rgb:ffff/8080/0000\x1b\\iw"));
+    SessionEnd end = end_session(test, "host", END_TYPING,
+                                 S("\x1b[?2026;2$y\x1b]11;rgb:ffff/8080/0000\x1b\\\x1b_Gi=31;OK\x1b\\iw"));
     check(test, end.exit_code == 0, "a turn asked for comes without input, on a screen within its cap");
     check(test, str_contains(end.output, S("[background 128]")), "the app hears the background colour");
+    check(test, str_contains(end.output, S(REPLY_ASK_GRAPHICS)) && str_contains(end.output, S("[images shown]")),
+          "the app hears whether pictures show");
     size_t answered = 0;
     check(test, str_find(end.output, S("[background"), &answered) &&
                     !str_contains(str_slice(end.output, 0, answered), S(ANSI_SYNC_BEGIN)) &&
