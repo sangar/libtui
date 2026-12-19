@@ -2,7 +2,9 @@
 
 #include <assert.h>
 
-#include "internal.h"
+#include "tui.h"
+#include "tui/element.h"
+#include "tui/focus.h"
 #include "tui/input.h"
 
 static const double DEFAULT_SHADE = 0.35;
@@ -41,6 +43,6 @@ Element tui_dialog_create(Tui *ui, TuiDialogSpec spec)
 Element tui_dialog_panel(Element dialog)
 {
     Element panel = element_first_child(dialog);
-    const Node *node = node_of(panel);
+    const TuiNode *node = node_of(panel);
     return node != nullptr && node->spec.ops.event == panel_event ? panel : (Element){ 0 };
 }

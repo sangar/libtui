@@ -1,9 +1,12 @@
+#include "tui/paint.h"
 #include "tui/session.h"
 
 #include <limits.h>
 #include <stdatomic.h>
 
-#include "internal.h"
+#include "input.h"
+#include "screen.h"
+#include "tui.h"
 #include "mc/platform/platform.h"
 #include "mc/platform/terminal.h"
 #include "mc/term/ansi.h"

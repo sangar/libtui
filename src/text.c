@@ -3,7 +3,7 @@
 #include <assert.h>
 #include <string.h>
 
-#include "internal.h"
+#include "canvas.h"
 #include "mc/text/unicode.h"
 #include "mc/text/utf8.h"
 

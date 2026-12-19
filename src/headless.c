@@ -1,6 +1,6 @@
 #include "tui/headless.h"
 
-#include "internal.h"
+#include "tui.h"
 #include "mc/text/utf8.h"
 
 static const char STYLE_KEYS[] = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"

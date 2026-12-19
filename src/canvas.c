@@ -1,6 +1,8 @@
 #include "tui/canvas.h"
 
-#include "internal.h"
+#include "canvas.h"
+#include "screen.h"
+#include "tui.h"
 #include "mc/text/unicode.h"
 #include "mc/text/utf8.h"
 

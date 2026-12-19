@@ -1,14 +1,35 @@
 #include "tui/tui.h"
 
-#include "internal.h"
+#include "tui.h"
+
+Length tui_cells(int cells)
+{
+    return (Length){ .kind = LENGTH_CELLS, .cells = cells > 0 ? cells : 0 };
+}
+
+Length tui_fit(void)
+{
+    return (Length){ .kind = LENGTH_FIT };
+}
+
+Length tui_fill(void)
+{
+    return (Length){ .kind = LENGTH_FILL };
+}
+
+TuiColor tui_rgb(Rgb rgb)
+{
+    return (TuiColor){ true, rgb };
+}
 
 Tui *tui_create(Arena *arena, ColorDepth depth)
 {
     Tui *ui = arena_push(arena, sizeof *ui);
     ui->arena = arena;
-    ui->nodes = pool_create(arena, sizeof(Node));
+    ui->nodes = pool_create(arena, sizeof(TuiNode));
     ui->depth = depth;
-    ui->root = element_create(ui, (ElementSpec){ 0 });
+    // The root is a zero node: a transparent column that fills the screen.
+    ui->root = (Element){ ui, pool_alloc(ui->nodes) };
     ui->pending = WORK_LAYOUT;
     ui->next_frame_ms = INT64_MAX;
     return ui;
@@ -59,7 +80,7 @@ Element tui_root(const Tui *ui)
     return ui->root;
 }
 
-Node *node_of(Element element)
+TuiNode *node_of(Element element)
 {
     return element.owner != nullptr ? pool_get(element.owner->nodes, element.slot) : nullptr;
 }

@@ -34,6 +34,7 @@ static const char USAGE[] = "usage: ./nob [command] [--verbose]\n"
                             "  test       build, then run the unit tests and compare the snapshots\n"
                             "  check      run the modern-c checker, then test\n"
                             "  ci         check, then compile for every target with zig cc\n"
+                            "  graph      print the module include graph as Graphviz DOT to stdout, cycles in red\n"
                             "  bless      build, then rewrite tests/snapshots/ from the example\n"
                             "  clean      remove out/\n"
                             "  hash DIR   print the deps.lock hash of DIR to stdout\n";
@@ -934,12 +935,17 @@ static void run_snapshots(Report *report, bool bless)
     step_end(&step, STEP_DONE);
 }
 
+static void checker_path(char path[PATH_LEN])
+{
+    const char *home = getenv("HOME");
+    snprintf(path, PATH_LEN, "%s/.agents/tools/modern-c/modern-c", home == NULL ? "" : home);
+}
+
 static void check_contract(Report *report)
 {
     Step step = step_start(report, "Check modern-c contract");
-    const char *home = getenv("HOME");
     char checker[PATH_LEN];
-    snprintf(checker, sizeof checker, "%s/.agents/tools/modern-c/modern-c", home == NULL ? "" : home);
+    checker_path(checker);
     Command command = { 0 };
     command_push(&command, "ruby");
     command_push(&command, checker);
@@ -947,6 +953,18 @@ static void check_contract(Report *report)
     command_push(&command, ".");
     run_step(&step, &command, "out/logs/check.log", "the check needs Ruby and the modern-c checker");
     step_end(&step, STEP_DONE);
+}
+
+// print_graph becomes the checker printing the module graph, so the graph is
+// all that reaches stdout.
+static int print_graph(void)
+{
+    char checker[PATH_LEN];
+    checker_path(checker);
+    char *const command[] = { "ruby", checker, "graph", ".", NULL };
+    execvp(command[0], command);
+    fprintf(stderr, "nob: cannot run ruby: %s; the graph needs Ruby and the modern-c checker\n", strerror(errno));
+    return 1;
 }
 
 // cross_compile compiles libtui.a and the example for target, without linking:
@@ -1040,6 +1058,9 @@ int main(int argc, char **argv)
         tree_hash(operand, hash);
         printf("%s\n", hash);
         return 0;
+    }
+    if (strcmp(command, "graph") == 0) {
+        return print_graph();
     }
     if (strcmp(command, "clean") == 0) {
         remove_tree(&report, "out");

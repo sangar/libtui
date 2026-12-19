@@ -1,12 +1,14 @@
-#include "tui/input.h"
+#include "tui/focus.h"
 
-#include "internal.h"
+#include "element.h"
+#include "focus.h"
+#include "tui.h"
 
 static const Element NONE = { 0 };
 
 bool focus_eligible(const Tui *ui, Element element)
 {
-    const Node *node = node_of(element);
+    const TuiNode *node = node_of(element);
     return node != nullptr && node->spec.focusable && node_shown(element) && element_within(element, tui_scope(ui));
 }
 
@@ -22,7 +24,7 @@ void focus_set(Tui *ui, Element element)
 // tree order, skipping hidden subtrees.
 static Element first_focusable(Element element)
 {
-    const Node *node = node_of(element);
+    const TuiNode *node = node_of(element);
     if (node == nullptr || node->spec.hidden) {
         return NONE;
     }
@@ -58,7 +60,7 @@ typedef struct {
 
 static void tab_walk(TabWalk *walk, Element element)
 {
-    const Node *node = node_of(element);
+    const TuiNode *node = node_of(element);
     if (node->spec.hidden) {
         return;
     }

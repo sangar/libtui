@@ -48,12 +48,13 @@ cc tools/build.c -o nob
 ./nob test       # unit tests, then the snapshots in tests/snapshots/
 ./nob check      # the modern-c checker, then the tests
 ./nob ci         # check, then libtui.a and the example for every target with zig cc
+./nob graph      # print the module include graph as Graphviz DOT, cycles in red
 ./nob bless      # rewrite tests/snapshots/ from the current example
 ./nob clean      # remove out/
 ./nob hash DIR   # print the deps.lock hash of a directory
 ```
 
-`./nob check` needs Ruby and the checker at `~/.agents/tools/modern-c/modern-c`.
+`./nob check` and `./nob graph` need Ruby and the checker at `~/.agents/tools/modern-c/modern-c`.
 `./nob ci` needs zig 0.15.2 on `PATH`, for example through `mise`.
 
 ## Demo

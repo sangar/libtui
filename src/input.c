@@ -1,6 +1,10 @@
 #include "tui/input.h"
 
-#include "internal.h"
+#include "element.h"
+#include "focus.h"
+#include "input.h"
+#include "paint.h"
+#include "tui.h"
 
 static const Element NONE = { 0 };
 
@@ -32,7 +36,7 @@ static bool deliver(Arena *scratch, Element target, Element scope, const Event *
     }
     bool consumed = false;
     for (size_t i = 0; i < count && !consumed; i++) {
-        const Node *node = node_of(path[i]);
+        const TuiNode *node = node_of(path[i]);
         if (node == nullptr || node->spec.ops.event == nullptr) {
             continue;
         }
@@ -53,7 +57,7 @@ static Element hit_test(const Tui *ui, Element scope, int x, int y)
 {
     for (size_t i = ui->order_count; i-- > 0;) {
         Element element = ui->order[i];
-        const Node *node = node_of(element);
+        const TuiNode *node = node_of(element);
         if (!node->spec.pass_through && rect_contains(node->clip, x, y) && element_within(element, scope)) {
             return element;
         }
@@ -66,7 +70,7 @@ static Element hit_test(const Tui *ui, Element scope, int x, int y)
 static Element nearest(Element element, Element scope, bool scroller)
 {
     for (Element at = element; element_is_live(at); at = node_of(at)->parent) {
-        const Node *node = node_of(at);
+        const TuiNode *node = node_of(at);
         if (scroller ? node->spec.scroller : node->spec.focusable) {
             return at;
         }
@@ -79,7 +83,7 @@ static Element nearest(Element element, Element scope, bool scroller)
 
 static void scroll_by(Element scroller, int rows)
 {
-    const Node *node = node_of(scroller);
+    const TuiNode *node = node_of(scroller);
     int furthest = node->content_height - node->viewport.height;
     int scroll = node->scroll + rows;
     scroll = scroll > furthest ? furthest : scroll;

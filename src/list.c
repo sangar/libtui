@@ -3,7 +3,12 @@
 #include <limits.h>
 #include <stdint.h>
 
-#include "internal.h"
+#include "canvas.h"
+#include "input.h"
+#include "layout.h"
+#include "paint.h"
+#include "tui.h"
+#include "tui/element.h"
 #include "tui/input.h"
 
 enum {
@@ -30,7 +35,7 @@ static void list_paint(Canvas *canvas, const void *state);
 
 static ListState *list_of(Element list)
 {
-    const Node *node = node_of(list);
+    const TuiNode *node = node_of(list);
     return node != nullptr && node->spec.ops.paint == list_paint ? node->spec.state : nullptr;
 }
 
@@ -190,14 +195,14 @@ static size_t rows_shown(const ListState *list, ListView view, int lines, int wi
 // width_in how wide they are.
 static int lines_in(Element list, const ListState *state)
 {
-    const Node *node = node_of(list);
+    const TuiNode *node = node_of(list);
     int lines = node->frame.height - 2 * node_inset(node) - (int)header_rows(state);
     return lines > 0 ? lines : 0;
 }
 
 static int width_in(Element list)
 {
-    const Node *node = node_of(list);
+    const TuiNode *node = node_of(list);
     int width = node->frame.width - 2 * node_inset(node);
     return width > 0 ? width : 0;
 }

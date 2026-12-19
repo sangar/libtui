@@ -2,7 +2,9 @@
 
 #include <assert.h>
 
-#include "internal.h"
+#include "canvas.h"
+#include "element.h"
+#include "tui.h"
 #include "mc/text/unicode.h"
 
 static const Element NONE = { 0 };
@@ -27,19 +29,19 @@ bool element_is_live(Element element)
 
 Element element_parent(Element element)
 {
-    const Node *node = node_of(element);
+    const TuiNode *node = node_of(element);
     return node != nullptr ? node->parent : NONE;
 }
 
 Element element_first_child(Element element)
 {
-    const Node *node = node_of(element);
+    const TuiNode *node = node_of(element);
     return node != nullptr ? node->first_child : NONE;
 }
 
 Element element_next_sibling(Element element)
 {
-    const Node *node = node_of(element);
+    const TuiNode *node = node_of(element);
     return node != nullptr ? node->next_sibling : NONE;
 }
 
@@ -71,8 +73,8 @@ bool node_shown(Element element)
 // unlink_from_parent takes element out of its parent's children.
 static void unlink_from_parent(Element element)
 {
-    Node *node = node_of(element);
-    Node *parent = node_of(node->parent);
+    TuiNode *node = node_of(element);
+    TuiNode *parent = node_of(node->parent);
     if (parent == nullptr) {
         return;
     }
@@ -95,8 +97,8 @@ static void unlink_from_parent(Element element)
 
 Error element_add(Element parent, Element child, Err *err)
 {
-    Node *parent_node = node_of(parent);
-    Node *child_node = node_of(child);
+    TuiNode *parent_node = node_of(parent);
+    TuiNode *child_node = node_of(child);
     if (parent_node == nullptr || child_node == nullptr) {
         return err_set(err, ERR_NOT_FOUND, "element_add: the %s is stale", parent_node == nullptr ? "parent" : "child");
     }
@@ -155,7 +157,7 @@ void element_destroy(Element element)
 
 void element_set_frame(Element element, Rect frame)
 {
-    Node *node = node_of(element);
+    TuiNode *node = node_of(element);
     if (node == nullptr || element_equal(element, element.owner->root)) {
         return;
     }
@@ -180,7 +182,7 @@ void element_set_frame(Element element, Rect frame)
 
 void element_set_offset(Element element, int x, int y)
 {
-    Node *node = node_of(element);
+    TuiNode *node = node_of(element);
     if (node != nullptr && (node->spec.x != x || node->spec.y != y)) {
         node->spec.x = x;
         node->spec.y = y;
@@ -190,7 +192,7 @@ void element_set_offset(Element element, int x, int y)
 
 void element_set_z(Element element, int z)
 {
-    Node *node = node_of(element);
+    TuiNode *node = node_of(element);
     if (node != nullptr && node->spec.z != z) {
         node->spec.z = z;
         tui_mark(element.owner, WORK_ORDER);
@@ -199,13 +201,13 @@ void element_set_z(Element element, int z)
 
 int element_z(Element element)
 {
-    const Node *node = node_of(element);
+    const TuiNode *node = node_of(element);
     return node != nullptr ? node->spec.z : 0;
 }
 
 void element_set_hidden(Element element, bool hidden)
 {
-    Node *node = node_of(element);
+    TuiNode *node = node_of(element);
     if (node != nullptr && node->spec.hidden != hidden) {
         node->spec.hidden = hidden;
         tui_mark(element.owner, WORK_LAYOUT);
@@ -214,13 +216,13 @@ void element_set_hidden(Element element, bool hidden)
 
 bool element_hidden(Element element)
 {
-    const Node *node = node_of(element);
+    const TuiNode *node = node_of(element);
     return node != nullptr && node->spec.hidden;
 }
 
 Error element_set_text(Element element, String text, Err *err)
 {
-    Node *node = node_of(element);
+    TuiNode *node = node_of(element);
     if (node == nullptr) {
         return err_set(err, ERR_NOT_FOUND, "element_set_text: the element is stale");
     }
@@ -256,7 +258,7 @@ static void set_words(Element element, String *words, TuiColor *color, String ne
 
 void element_set_title(Element element, String title, TuiColor color)
 {
-    Node *node = node_of(element);
+    TuiNode *node = node_of(element);
     if (node != nullptr) {
         set_words(element, &node->spec.title, &node->spec.title_color, title, color);
     }
@@ -264,7 +266,7 @@ void element_set_title(Element element, String title, TuiColor color)
 
 void element_set_info(Element element, String info, TuiColor color)
 {
-    Node *node = node_of(element);
+    TuiNode *node = node_of(element);
     if (node != nullptr) {
         set_words(element, &node->spec.info, &node->spec.info_color, info, color);
     }
@@ -272,7 +274,7 @@ void element_set_info(Element element, String info, TuiColor color)
 
 void element_set_border_color(Element element, TuiColor color)
 {
-    Node *node = node_of(element);
+    TuiNode *node = node_of(element);
     if (node != nullptr && !color_equal(node->spec.border_color, color)) {
         node->spec.border_color = color;
         tui_mark(element.owner, WORK_PAINT);
@@ -281,7 +283,7 @@ void element_set_border_color(Element element, TuiColor color)
 
 void element_set_scroll(Element element, int y)
 {
-    Node *node = node_of(element);
+    TuiNode *node = node_of(element);
     if (node != nullptr && node->scroll != y) {
         node->scroll = y;
         tui_mark(element.owner, WORK_ORDER);
@@ -290,7 +292,7 @@ void element_set_scroll(Element element, int y)
 
 int element_scroll(Element element)
 {
-    const Node *node = node_of(element);
+    const TuiNode *node = node_of(element);
     return node != nullptr ? node->scroll : 0;
 }
 
