@@ -47,14 +47,16 @@ cc tools/build.c -o nob
 ./nob build      # out/debug/libtui.a, out/debug/tests and out/debug/layers, with ASan and UBSan
 ./nob test       # unit tests, then the snapshots in tests/snapshots/
 ./nob check      # the modern-c checker, then the tests
-./nob ci         # check, then libtui.a and the example for every target with zig cc
+./nob cross      # libtui.a and the example for every target with zig cc
+./nob ci         # check, then cross
 ./nob bless      # rewrite tests/snapshots/ from the current example
 ./nob clean      # remove out/
 ./nob hash DIR   # print the deps.lock hash of a directory
 ```
 
 `./nob check` needs Ruby and the checker at `~/.agents/tools/modern-c/modern-c`.
-`./nob ci` needs zig 0.15.2 on `PATH`, for example through `mise`.
+`./nob cross` and `./nob ci` need zig 0.15.2 on `PATH`, for example through `mise`.
+GitHub Actions runs `./nob test` on Linux and macOS, and `./nob cross`.
 
 ## Demo
 

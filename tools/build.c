@@ -33,7 +33,8 @@ static const char USAGE[] = "usage: ./nob [command] [--verbose]\n"
                             "  build      library, tests and example with sanitizers in out/debug/ (default)\n"
                             "  test       build, then run the unit tests and compare the snapshots\n"
                             "  check      run the modern-c checker, then test\n"
-                            "  ci         check, then compile for every target with zig cc\n"
+                            "  cross      compile for every target with zig cc\n"
+                            "  ci         check, then cross\n"
                             "  bless      build, then rewrite tests/snapshots/ from the example\n"
                             "  clean      remove out/\n"
                             "  hash DIR   print the deps.lock hash of DIR to stdout\n";
@@ -970,6 +971,13 @@ static void cross_compile(Report *report, const Target *target)
     step_end(&step, STEP_DONE);
 }
 
+static void cross_compile_all(Report *report)
+{
+    for (size_t i = 0; i < sizeof TARGETS / sizeof *TARGETS; i++) {
+        cross_compile(report, &TARGETS[i]);
+    }
+}
+
 static void rebuild_self_if_needed(char **argv)
 {
     if (mtime_of("tools/build.c") <= mtime_of(argv[0])) {
@@ -1052,9 +1060,13 @@ int main(int argc, char **argv)
         }
         run_unit_tests(&report);
         run_snapshots(&report, false);
-        for (size_t i = 0; strcmp(command, "ci") == 0 && i < sizeof TARGETS / sizeof *TARGETS; i++) {
-            cross_compile(&report, &TARGETS[i]);
+        if (strcmp(command, "ci") == 0) {
+            cross_compile_all(&report);
         }
+    } else if (strcmp(command, "cross") == 0) {
+        mkdir_p("out/logs");
+        fetch_libmc(&report);
+        cross_compile_all(&report);
     } else if (strcmp(command, "bless") == 0) {
         build(&report);
         run_snapshots(&report, true);
